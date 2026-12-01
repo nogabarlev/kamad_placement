@@ -1,0 +1,145 @@
+/* ===== משתנים ===== */
+:root {
+  --paper: #e8edf2;
+  --ink: #0f2a43;
+  --signal: #e4572e;
+  --white: #ffffff;
+  --muted: #5d7186;
+  --top: #f2b705;
+  --mid: #4aa3df;
+  --low: #c7648f;
+  --line: 2px solid var(--ink);
+}
+
+/* ===== בסיס ===== */
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding-bottom: 84px;
+  background: var(--paper); color: var(--ink);
+  font-family: "Heebo", Arial, sans-serif;
+}
+main { padding: 16px; max-width: 720px; margin: auto; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ===== כותרת ===== */
+.top {
+  background: var(--ink); color: var(--white);
+  padding: 14px 18px 16px; border-bottom: 6px solid var(--signal);
+}
+.top-label { font-size: .8rem; opacity: .7; }
+.top h1 { margin: 2px 0 0; font-size: 1.7rem; font-weight: 800; }
+
+/* ===== סרגל ניווט תחתון ===== */
+.tabs {
+  position: fixed; bottom: 0; right: 0; left: 0; z-index: 5;
+  display: flex; background: var(--white); border-top: var(--line);
+}
+.tab {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 10px 0 8px; border: 0; background: none; color: var(--muted);
+  font: 600 .68rem "Heebo", sans-serif; cursor: pointer;
+}
+.tab.active { color: var(--white); background: var(--ink); }
+.tab.done { color: var(--ink); }
+
+/* ===== כרטיסים וכפתורים ===== */
+.card {
+  background: var(--white); border: var(--line); border-radius: 14px;
+  box-shadow: 0 4px 0 var(--ink); padding: 16px; margin-bottom: 18px;
+}
+.card h2, .card h3 { margin: 0 0 8px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+.muted { color: var(--muted); font-size: .9rem; margin: 0 0 10px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: var(--line); border-radius: 12px; padding: 12px 18px;
+  font: 800 1rem "Heebo", sans-serif; color: var(--ink); background: var(--white);
+  box-shadow: 0 3px 0 var(--ink); cursor: pointer;
+}
+.btn:active { transform: translateY(3px); box-shadow: none; }
+.btn.signal { background: var(--signal); color: var(--white); }
+.btn.block { width: 100%; margin-top: 10px; }
+.row { display: flex; gap: 10px; margin-top: 14px; }
+.row .btn { flex: 1; }
+.btn:focus-visible, .tab:focus-visible, input:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+
+/* ===== טפסים ===== */
+input[type=text], input[type=number] {
+  width: 100%; padding: 12px; font: 600 1.05rem "Heebo", sans-serif;
+  border: var(--line); border-radius: 10px; background: var(--paper);
+}
+.meter { display: flex; gap: 3px; margin: 8px 0 14px; }
+.meter span { flex: 1; height: 8px; background: #cfd8e1; border-radius: 4px; }
+.meter span.on { background: var(--signal); }
+
+/* ===== ציונים ===== */
+.crit { margin: 16px 0; }
+.crit b { display: block; margin-bottom: 6px; }
+.scale { display: flex; gap: 6px; }
+.scale button {
+  flex: 1; padding: 11px 0; font: 800 1.05rem "Heebo", sans-serif;
+  border: var(--line); border-radius: 10px; background: var(--white); color: var(--ink); cursor: pointer;
+}
+.scale button.on { background: var(--ink); color: var(--white); }
+
+/* ===== טבלה ===== */
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+th, td { padding: 7px 9px; border-bottom: 1px solid #d5dde5; text-align: center; white-space: nowrap; }
+th { background: var(--paper); }
+
+/* ===== שלישונים ===== */
+.tier { border: var(--line); border-radius: 14px; margin-bottom: 18px; overflow: hidden; box-shadow: 0 4px 0 var(--ink); background: var(--white); }
+.tier-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-weight: 800; border-bottom: var(--line); }
+.tier.top .tier-head { background: var(--top); }
+.tier.mid .tier-head { background: var(--mid); }
+.tier.low .tier-head { background: var(--low); color: var(--white); }
+.tier-head small { margin-inline-start: auto; font-weight: 600; }
+.slot { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #d5dde5; }
+.slot:last-child { border-bottom: 0; }
+.rank {
+  width: 30px; height: 30px; border-radius: 50%; border: var(--line);
+  display: grid; place-items: center; font-weight: 800; background: var(--paper); flex: none;
+}
+.slot .name { flex: 1; font-weight: 600; }
+.icon-btn {
+  width: 34px; height: 34px; display: grid; place-items: center;
+  border: var(--line); border-radius: 9px; background: var(--white); color: var(--ink); cursor: pointer;
+}
+.pick { display: flex; gap: 6px; }
+.pick button { padding: 6px 10px; font: 800 .75rem "Heebo", sans-serif; border: var(--line); border-radius: 8px; cursor: pointer; color: var(--ink); }
+.pick .top { background: var(--top); }
+.pick .mid { background: var(--mid); }
+.pick .low { background: var(--low); color: var(--white); }
+.empty { padding: 14px; color: var(--muted); font-size: .9rem; }
+
+/* ===== כללי שיבוץ ===== */
+.rule-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rule-cell { border: var(--line); border-radius: 10px; text-align: center; overflow: hidden; }
+.rule-cell .lbl { font-size: .75rem; font-weight: 800; padding: 4px; border-bottom: var(--line); }
+.rule-cell.top .lbl { background: var(--top); }
+.rule-cell.mid .lbl { background: var(--mid); }
+.rule-cell.low .lbl { background: var(--low); color: var(--white); }
+.stepper { display: flex; align-items: center; justify-content: space-between; padding: 6px; }
+.stepper b { font-size: 1.3rem; }
+.stepper button { width: 32px; height: 32px; border: var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+
+/* ===== תוצאות ===== */
+.chip {
+  display: inline-block; padding: 5px 12px; margin: 3px;
+  border: var(--line); border-radius: 20px; font-weight: 600; font-size: .85rem; background: var(--paper);
+}
+.chip.top { background: var(--top); }
+.chip.mid { background: var(--mid); }
+.chip.low { background: var(--low); color: var(--white); }
+.warn { display: flex; gap: 6px; align-items: center; color: var(--signal); font-weight: 600; font-size: .88rem; margin-top: 8px; }
+.stamp { display: flex; align-items: center; gap: 8px; color: #1b7f5a; font-weight: 800; }
+
+/* ===== הדפסה ל-PDF ===== */
+@media print {
+  .top, .tabs, .no-print { display: none !important; }
+  body { background: #fff; padding: 0; }
+  .card { box-shadow: none; break-inside: avoid; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .tab { transition: transform .08s; }
+}

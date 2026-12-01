@@ -1,0 +1,424 @@
+/* =========================================================
+   נתוני בסיס: קריטריונים, מדורים ותנאי סף
+   THRESHOLDS[קריטריון][מדור] - null = אין תנאי סף
+   ========================================================= */
+const CRITERIA = [
+  'סמכותיות', 'עבודת צוות', 'רצינות והשקעה', 'ניסוח', 'יחסי אנוש',
+  'יכולת למידה גבוהה', 'עמידה בתנאי לחץ', 'ורסטיליות', 'חיבור לשטח',
+  'סבלנות', 'להט בעשייה', 'עמידה מול קצינים', 'שינוי גישת הדרכה',
+  'עצמאות', 'זיכרון',
+];
+
+const DEPARTMENTS = [
+  'צפ"ה', 'רקטי', 'חק"א', 'נט"ר', 'תוחתן', 'ניהו"ש', 'איכון',
+  'רועם', 'הפעל"ש צאלים', 'הפעל"ש שבטה', 'מורן', 'רוכש', 'מיתר',
+];
+
+const N = null;
+const THRESHOLDS = [
+  [5, 2, 2, 1, 2, 5, 2, 5, 5, 5, 5, 5, 4],
+  [2, 3, 5, 5, 4, 3, 2, 5, 5, 4, 5, 5, 4],
+  [5, 4, 5, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5],
+  [2, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 3],
+  [5, 5, 5, 5, 5, 4, 5, 5, 3, 3, 5, 5, 4],
+  [4, 4, 5, 3, 3, 5, 5, 5, 5, 5, 5, 5, 5],
+  [1, 2, 2, 5, 4, 2, 2, 5, 4, 4, 5, 5, 4],
+  [1, 1, 2, 4, 2, 5, 1, 5, 5, 5, 5, 5, 5],
+  [1, 1, 1, 5, 3, 1, 1, 3, 1, 1, 4, 4, 3],
+  [1, 5, 5, 4, 5, 5, 5, 3, 3, 3, 5, 5, 3],
+  [5, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 4],
+  [5, 2, N, 1, 3, 5, 4, 5, 5, 5, 5, 5, 5],
+  [5, 3, N, 4, 5, 5, 4, 5, 5, 5, 5, 5, 4],
+  [5, 5, N, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5],
+  [1, 5, N, 5, 5, 5, 4, 5, 5, 5, 5, 5, 3],
+];
+
+const STEPS = [
+  { title: 'הגדרות', icon: 'users' },
+  { title: 'ציונים', icon: 'pen' },
+  { title: 'סיכום', icon: 'table' },
+  { title: 'שלישונים', icon: 'layers' },
+  { title: 'כללים', icon: 'sliders' },
+  { title: 'תוצאות', icon: 'flag' },
+];
+const TIERS = [
+  { key: 'top', name: 'שליש עליון' },
+  { key: 'mid', name: 'שליש אמצעי' },
+  { key: 'low', name: 'שליש תחתון' },
+];
+const STORAGE_KEY = 'placementApp.v2';
+
+/* =========================================================
+   אייקונים (SVG) - בלי אימוג'ים
+   ========================================================= */
+const ICON_PATHS = {
+  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  table: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+  layers: '<path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  flag: '<path d="M4 22V4M4 4h13l-2 4 2 4H4"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  up: '<path d="m18 15-6-6-6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  star: '<path d="m12 2 3 7 7 .6-5.3 4.7L18.2 22 12 18l-6.2 4 1.5-7.7L2 9.6 9 9Z"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
+  next: '<path d="m15 18-6-6 6-6"/>',
+  prev: '<path d="m9 18 6-6-6-6"/>',
+  play: '<path d="M5 3 19 12 5 21Z"/>',
+};
+
+const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
+
+/* =========================================================
+   ניהול מצב (state) ושמירה
+   ========================================================= */
+const defaultState = () => ({
+  step: 0,
+  current: 0,
+  soldiers: [],
+  thirds: { top: [], mid: [], low: [] },
+  rules: {},
+  results: null,
+  approved: false,
+});
+
+const loadState = () => {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultState();
+  } catch (e) {
+    return defaultState();
+  }
+};
+
+let state = loadState();
+
+const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+/* =========================================================
+   עזרים: שמות, ממוצעים, שלישונים
+   ========================================================= */
+const nameOf = (id) => state.soldiers[id].name || `חניכה ${id + 1}`;
+
+const average = (nums) => nums.reduce((a, b) => a + b, 0) / (nums.length || 1);
+
+const soldierAverage = (id) =>
+  average(CRITERIA.map((_, c) => state.soldiers[id].scores[c] || 0));
+
+const thirdOf = (id) => TIERS.map((t) => t.key).find((k) => state.thirds[k].includes(id));
+
+const unplacedIds = () => state.soldiers.map((_, i) => i).filter((i) => !thirdOf(i));
+
+const getRule = (d) => ({ top: 0, mid: 0, low: 0, ...state.rules[d] });
+
+/* =========================================================
+   עריכת שלישונים על ידי המ"פ
+   ========================================================= */
+const removeFromThirds = (id) =>
+  TIERS.forEach(({ key }) => { state.thirds[key] = state.thirds[key].filter((x) => x !== id); });
+
+const putInThird = (id, key) => {
+  removeFromThirds(id);
+  state.thirds[key].push(id);
+};
+
+const moveInThird = (key, index, delta) => {
+  const list = state.thirds[key];
+  const target = index + delta;
+  if (target < 0 || target >= list.length) return;
+  [list[index], list[target]] = [list[target], list[index]];
+};
+
+/* =========================================================
+   לוגיקת השיבוץ
+   ========================================================= */
+const meetsThresholds = (id, d) =>
+  THRESHOLDS.every((row, c) => row[d] === null || (state.soldiers[id].scores[c] || 0) >= row[d]);
+
+const fitScore = (id, d) => {
+  const relevant = THRESHOLDS
+    .map((row, c) => (row[d] === null ? null : state.soldiers[id].scores[c] || 0))
+    .filter((v) => v !== null);
+  return average(relevant);
+};
+
+const pickForThird = (d, key, count, taken) =>
+  state.thirds[key]
+    .map((id, pos) => ({ id, pos }))
+    .filter(({ id }) => !taken.has(id) && meetsThresholds(id, d))
+    .sort((a, b) => fitScore(b.id, d) - fitScore(a.id, d) || a.pos - b.pos)
+    .slice(0, count);
+
+const runPlacement = () => {
+  const taken = new Set();
+  const results = {};
+
+  DEPARTMENTS.forEach((_, d) => {
+    const rule = getRule(d);
+    const picked = [];
+    let missing = 0;
+
+    TIERS.forEach(({ key }) => {
+      const chosen = pickForThird(d, key, rule[key], taken);
+      chosen.forEach(({ id }) => taken.add(id));
+      missing += rule[key] - chosen.length;
+      picked.push(...chosen.map(({ id }) => ({ id, third: key, fit: fitScore(id, d) })));
+    });
+
+    results[d] = { picked, missing };
+  });
+
+  state.results = results;
+  state.approved = false;
+  saveState();
+};
+
+/* =========================================================
+   תבניות תצוגה לכל שלב
+   ========================================================= */
+const viewSetup = () => `
+  <div class="card">
+    <h2>${icon('users')} כמה חניכות בקורס?</h2>
+    <p class="muted">אחרי ההגדרה תזיני שם וציונים לכל חניכה, אחת אחת.</p>
+    <input type="number" id="count" min="3" max="80" value="${state.soldiers.length || ''}" placeholder="לדוגמה: 24">
+    <button class="btn signal block" data-action="start">${icon('play')} התחלת הזנה</button>
+  </div>`;
+
+const scaleButtons = (value, c) =>
+  [1, 2, 3, 4, 5]
+    .map((n) => `<button class="${value === n ? 'on' : ''}" data-action="score" data-c="${c}" data-v="${n}">${n}</button>`)
+    .join('');
+
+const meterBar = () =>
+  `<div class="meter">${state.soldiers.map((_, i) => `<span class="${i <= state.current ? 'on' : ''}"></span>`).join('')}</div>`;
+
+const viewScores = () => {
+  if (!state.soldiers.length) return viewSetup();
+  const s = state.soldiers[state.current];
+  return `
+    <div class="card">
+      <h2>חניכה ${state.current + 1} מתוך ${state.soldiers.length}</h2>
+      ${meterBar()}
+      <input type="text" id="name" value="${s.name}" placeholder="שם החניכה">
+      ${CRITERIA.map((c, i) => `<div class="crit"><b>${c}</b><div class="scale">${scaleButtons(s.scores[i], i)}</div></div>`).join('')}
+      <div class="row">
+        <button class="btn" data-action="prevSoldier">${icon('prev')} קודמת</button>
+        <button class="btn signal" data-action="nextSoldier">הבאה ${icon('next')}</button>
+      </div>
+    </div>`;
+};
+
+const viewSummary = () => `
+  <div class="card">
+    <h2>${icon('table')} כל הציונים במקום אחד</h2>
+    <div class="table-wrap"><table>
+      <tr><th>שם</th>${CRITERIA.map((c) => `<th>${c}</th>`).join('')}<th>ממוצע</th></tr>
+      ${state.soldiers.map((s, id) => `
+        <tr><td><b>${nameOf(id)}</b></td>
+        ${CRITERIA.map((_, c) => `<td>${s.scores[c] || '–'}</td>`).join('')}
+        <td><b>${soldierAverage(id).toFixed(2)}</b></td></tr>`).join('')}
+    </table></div>
+  </div>`;
+
+const poolSlot = (id) => `
+  <div class="slot">
+    <span class="name">${nameOf(id)}</span>
+    <span class="pick">${TIERS.map((t) => `<button class="${t.key}" data-action="toThird" data-id="${id}" data-k="${t.key}">${t.name.replace('שליש ', '')}</button>`).join('')}</span>
+  </div>`;
+
+const tierSlot = (key, id, index) => `
+  <div class="slot">
+    <span class="rank">${key === 'top' && index === 0 ? icon('star') : index + 1}</span>
+    <span class="name">${nameOf(id)}</span>
+    <button class="icon-btn" data-action="moveUp" data-k="${key}" data-i="${index}" aria-label="למעלה">${icon('up')}</button>
+    <button class="icon-btn" data-action="moveDown" data-k="${key}" data-i="${index}" aria-label="למטה">${icon('down')}</button>
+    <button class="icon-btn" data-action="unplace" data-id="${id}" aria-label="הסרה">${icon('x')}</button>
+  </div>`;
+
+const tierBlock = ({ key, name }) => `
+  <div class="tier ${key}">
+    <div class="tier-head">${name}<small>${state.thirds[key].length} חניכות</small></div>
+    ${state.thirds[key].map((id, i) => tierSlot(key, id, i)).join('') || '<div class="empty">עדיין ריק. שבצי חניכות מהרשימה למעלה.</div>'}
+  </div>`;
+
+const viewThirds = () => {
+  const pool = unplacedIds();
+  return `
+    <div class="card">
+      <h2>${icon('layers')} השלישונים של המ"פ</h2>
+      <p class="muted">שבצי כל חניכה בשליש, וסדרי אותן מהגבוהה לנמוכה. הראשונה בשליש העליון היא המצטיינת.</p>
+      <b>ממתינות לשיבוץ (${pool.length})</b>
+      ${pool.map(poolSlot).join('') || '<div class="empty">כל החניכות שובצו.</div>'}
+    </div>
+    ${TIERS.map(tierBlock).join('')}`;
+};
+
+const ruleCell = (d, { key, name }) => `
+  <div class="rule-cell ${key}">
+    <div class="lbl">${name}</div>
+    <div class="stepper">
+      <button data-action="rule" data-d="${d}" data-k="${key}" data-delta="-1" aria-label="פחות">${icon('minus')}</button>
+      <b>${getRule(d)[key]}</b>
+      <button data-action="rule" data-d="${d}" data-k="${key}" data-delta="1" aria-label="יותר">${icon('plus')}</button>
+    </div>
+  </div>`;
+
+const viewRules = () => `
+  <div class="card">
+    <h2>${icon('sliders')} כמה חניכות מכל שליש בכל מדור</h2>
+    <p class="muted">אפשר לחזור ולשנות בכל רגע, ואז לשבץ מחדש.</p>
+  </div>
+  ${DEPARTMENTS.map((name, d) => `
+    <div class="card"><h3>${name}</h3>
+      <div class="rule-grid">${TIERS.map((t) => ruleCell(d, t)).join('')}</div>
+    </div>`).join('')}
+  <button class="btn signal block" data-action="place">${icon('play')} שבצי לפי הכללים</button>`;
+
+const chipFor = ({ id, third, fit }) => `<span class="chip ${third}">${nameOf(id)} (${fit.toFixed(1)})</span>`;
+
+const resultCard = (name, d) => {
+  const { picked, missing } = state.results[d];
+  return `
+    <div class="card"><h3>${name}</h3>
+      ${picked.map(chipFor).join('') || '<span class="muted">לא הוגדרו חניכות למדור</span>'}
+      ${missing ? `<div class="warn">${icon('alert')} חסרות ${missing} חניכות שעומדות בתנאי הסף</div>` : ''}
+    </div>`;
+};
+
+const viewResults = () => {
+  if (!state.results) return `<div class="card"><p class="muted">עוד לא בוצע שיבוץ. עברי ללשונית "כללים".</p></div>`;
+  const assigned = new Set(Object.values(state.results).flatMap((r) => r.picked.map((p) => p.id)));
+  const free = state.soldiers.map((_, i) => i).filter((i) => !assigned.has(i));
+  return `
+    <div class="card">
+      <h2>${icon('flag')} החלוקה למדורים</h2>
+      ${state.approved
+        ? `<div class="stamp">${icon('shield')} אושר על ידי המ"פ</div>`
+        : '<p class="muted">בדקי את החלוקה. אם משהו לא מתאים, ערכי את הכללים ושבצי שוב.</p>'}
+    </div>
+    ${DEPARTMENTS.map(resultCard).join('')}
+    <div class="card"><h3>ללא שיבוץ</h3>${free.map((i) => `<span class="chip">${nameOf(i)}</span>`).join('') || 'אין'}</div>
+    <div class="no-print">
+      ${state.approved
+        ? `<button class="btn signal block" data-action="pdf">${icon('download')} ייצוא ל-PDF</button>`
+        : `<button class="btn signal block" data-action="approve">${icon('shield')} אישור המ"פ</button>`}
+      <button class="btn block" data-action="goRules">${icon('sliders')} עריכת כללים</button>
+    </div>`;
+};
+
+const VIEWS = [viewSetup, viewScores, viewSummary, viewThirds, viewRules, viewResults];
+
+/* =========================================================
+   ציור המסך
+   ========================================================= */
+const renderTabs = () => {
+  document.getElementById('tabs').innerHTML = STEPS
+    .map((s, i) => `<button class="tab ${i === state.step ? 'active' : i < state.step ? 'done' : ''}" data-action="goTo" data-step="${i}">${icon(s.icon)}${s.title}</button>`)
+    .join('');
+};
+
+const render = (keepScroll = false) => {
+  const scrollY = window.scrollY;
+  document.getElementById('title').textContent = STEPS[state.step].title;
+  renderTabs();
+  document.getElementById('view').innerHTML = VIEWS[state.step]();
+  window.scrollTo(0, keepScroll ? scrollY : 0);
+};
+
+const goToStep = (step) => {
+  state.step = step;
+  saveState();
+  render();
+};
+
+/* =========================================================
+   פעולות המשתמשת
+   ========================================================= */
+const saveCurrentName = () => {
+  const input = document.getElementById('name');
+  if (input && state.soldiers[state.current]) state.soldiers[state.current].name = input.value.trim();
+};
+
+const startList = () => {
+  const count = parseInt(document.getElementById('count').value, 10);
+  if (!count || count < 3) return alert('נא להזין לפחות 3 חניכות');
+  state = { ...defaultState(), soldiers: Array.from({ length: count }, () => ({ name: '', scores: {} })) };
+  goToStep(1);
+};
+
+const setScore = (criterion, value) => {
+  saveCurrentName();
+  state.soldiers[state.current].scores[criterion] = value;
+  saveState();
+  render(true);
+};
+
+const moveSoldier = (delta) => {
+  saveCurrentName();
+  const next = state.current + delta;
+  if (next >= state.soldiers.length) return goToStep(2);
+  state.current = Math.max(0, next);
+  saveState();
+  render();
+};
+
+const changeThirds = (change) => {
+  change();
+  saveState();
+  render(true);
+};
+
+const changeRule = (d, key, delta) => {
+  const rule = getRule(d);
+  state.rules[d] = { ...rule, [key]: Math.max(0, rule[key] + delta) };
+  saveState();
+  render(true);
+};
+
+const placeAndShow = () => {
+  if (unplacedIds().length && !confirm('יש חניכות שלא שובצו בשלישונים. להמשיך בלעדיהן?')) return;
+  runPlacement();
+  goToStep(5);
+};
+
+const approvePlacement = () => {
+  state.approved = true;
+  saveState();
+  render();
+};
+
+const ACTIONS = {
+  start: startList,
+  goTo: (el) => { saveCurrentName(); goToStep(+el.dataset.step); },
+  score: (el) => setScore(+el.dataset.c, +el.dataset.v),
+  prevSoldier: () => moveSoldier(-1),
+  nextSoldier: () => moveSoldier(1),
+  toThird: (el) => changeThirds(() => putInThird(+el.dataset.id, el.dataset.k)),
+  unplace: (el) => changeThirds(() => removeFromThirds(+el.dataset.id)),
+  moveUp: (el) => changeThirds(() => moveInThird(el.dataset.k, +el.dataset.i, -1)),
+  moveDown: (el) => changeThirds(() => moveInThird(el.dataset.k, +el.dataset.i, 1)),
+  rule: (el) => changeRule(+el.dataset.d, el.dataset.k, +el.dataset.delta),
+  place: placeAndShow,
+  approve: approvePlacement,
+  pdf: () => window.print(),
+  goRules: () => goToStep(4),
+};
+
+/* =========================================================
+   האזנה לאירועים
+   ========================================================= */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (el && ACTIONS[el.dataset.action]) ACTIONS[el.dataset.action](el);
+});
+
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'name') { saveCurrentName(); saveState(); }
+});
+
+render();
