@@ -1,6 +1,6 @@
 /* =========================================================
    נתוני בסיס: קריטריונים, מדורים ותנאי סף
-   THRESHOLDS[קריטריון][מדור] - null = אין תנאי סף
+   THRESHOLDS[קריטריון][עמודת מדור] - null = אין תנאי סף
    ========================================================= */
 const CRITERIA = [
   'סמכותיות', 'עבודת צוות', 'רצינות והשקעה', 'ניסוח', 'יחסי אנוש',
@@ -71,18 +71,23 @@ const ICON_PATHS = {
   next: '<path d="m15 18-6-6 6-6"/>',
   prev: '<path d="m9 18 6-6-6-6"/>',
   play: '<path d="M5 3 19 12 5 21Z"/>',
+  trash: '<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>',
 };
 
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
 
 /* =========================================================
    ניהול מצב (state) ושמירה
+   מדור = { id, name, col }  (col = עמודה בטבלת תנאי הסף, null = מדור חדש בלי תנאי סף)
    ========================================================= */
+const defaultDepts = () => DEPARTMENTS.map((name, i) => ({ id: i, name, col: i }));
+
 const defaultState = () => ({
   step: 0,
   current: 0,
   soldiers: [],
   thirds: { top: [], mid: [], low: [] },
+  depts: defaultDepts(),
   rules: {},
   results: null,
   approved: false,
@@ -90,15 +95,26 @@ const defaultState = () => ({
 
 const loadState = () => {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultState();
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return saved ? { ...defaultState(), ...saved } : defaultState();
   } catch (e) {
     return defaultState();
   }
 };
 
 let state = loadState();
+let splashOpen = true;
 
 const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+let toastTimer;
+const toast = (msg) => {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+};
 
 /* =========================================================
    עזרים: שמות, ממוצעים, שלישונים
@@ -107,14 +123,22 @@ const nameOf = (id) => state.soldiers[id].name || `חניכה ${id + 1}`;
 
 const average = (nums) => nums.reduce((a, b) => a + b, 0) / (nums.length || 1);
 
-const soldierAverage = (id) =>
-  average(CRITERIA.map((_, c) => state.soldiers[id].scores[c] || 0));
+const scoreOf = (id, c) => state.soldiers[id].scores[c] || 0;
+
+const soldierAverage = (id) => average(CRITERIA.map((_, c) => scoreOf(id, c)));
+
+const ratedCount = (id) => CRITERIA.filter((_, c) => scoreOf(id, c)).length;
 
 const thirdOf = (id) => TIERS.map((t) => t.key).find((k) => state.thirds[k].includes(id));
 
 const unplacedIds = () => state.soldiers.map((_, i) => i).filter((i) => !thirdOf(i));
 
 const getRule = (d) => ({ top: 0, mid: 0, low: 0, ...state.rules[d] });
+
+const requestedTotal = () =>
+  state.depts.reduce((sum, d) => sum + TIERS.reduce((s, t) => s + getRule(d.id)[t.key], 0), 0);
+
+const invalidateResults = () => { state.results = null; state.approved = false; };
 
 /* =========================================================
    עריכת שלישונים על ידי המ"פ
@@ -135,47 +159,72 @@ const moveInThird = (key, index, delta) => {
 };
 
 /* =========================================================
-   לוגיקת השיבוץ
+   לוגיקת השיבוץ (מדור חדש בלי תנאי סף: כולן מתאימות, ההתאמה היא הממוצע הכללי)
    ========================================================= */
-const meetsThresholds = (id, d) =>
-  THRESHOLDS.every((row, c) => row[d] === null || (state.soldiers[id].scores[c] || 0) >= row[d]);
+const meetsThresholds = (id, dept) =>
+  dept.col === null || THRESHOLDS.every((row, c) => row[dept.col] === null || scoreOf(id, c) >= row[dept.col]);
 
-const fitScore = (id, d) => {
+const fitScore = (id, dept) => {
+  if (dept.col === null) return soldierAverage(id);
   const relevant = THRESHOLDS
-    .map((row, c) => (row[d] === null ? null : state.soldiers[id].scores[c] || 0))
+    .map((row, c) => (row[dept.col] === null ? null : scoreOf(id, c)))
     .filter((v) => v !== null);
   return average(relevant);
 };
 
-const pickForThird = (d, key, count, taken) =>
+const pickForThird = (dept, key, count, taken) =>
   state.thirds[key]
     .map((id, pos) => ({ id, pos }))
-    .filter(({ id }) => !taken.has(id) && meetsThresholds(id, d))
-    .sort((a, b) => fitScore(b.id, d) - fitScore(a.id, d) || a.pos - b.pos)
+    .filter(({ id }) => !taken.has(id) && meetsThresholds(id, dept))
+    .sort((a, b) => fitScore(b.id, dept) - fitScore(a.id, dept) || a.pos - b.pos)
     .slice(0, count);
 
 const runPlacement = () => {
   const taken = new Set();
   const results = {};
 
-  DEPARTMENTS.forEach((_, d) => {
-    const rule = getRule(d);
+  state.depts.forEach((dept) => {
+    const rule = getRule(dept.id);
     const picked = [];
     let missing = 0;
 
     TIERS.forEach(({ key }) => {
-      const chosen = pickForThird(d, key, rule[key], taken);
+      const chosen = pickForThird(dept, key, rule[key], taken);
       chosen.forEach(({ id }) => taken.add(id));
       missing += rule[key] - chosen.length;
-      picked.push(...chosen.map(({ id }) => ({ id, third: key, fit: fitScore(id, d) })));
+      picked.push(...chosen.map(({ id }) => ({ id, third: key, fit: fitScore(id, dept) })));
     });
 
-    results[d] = { picked, missing };
+    results[dept.id] = { picked, missing };
   });
 
   state.results = results;
   state.approved = false;
   saveState();
+};
+
+/* =========================================================
+   מסך פתיחה
+   ========================================================= */
+const renderSplash = () => {
+  const hasData = state.soldiers.length > 0;
+  document.getElementById('splash').innerHTML = `
+    <div class="splash-inner">
+      <div class="emblem"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+      <h1>שיבוץ חניכות<br>למדורים</h1>
+      <p>מזינים ציונים, מסדרים שלישונים, ומקבלים הצעת חלוקה למדורים.</p>
+      ${hasData
+        ? `<button class="btn signal block" data-action="resume">${icon('play')} המשך מאיפה שעצרתי</button>
+           <button class="btn block" data-action="enter">התחלה מחדש</button>`
+        : `<button class="btn signal block" data-action="enter">${icon('play')} בואי נתחיל</button>`}
+    </div>`;
+};
+
+const closeSplash = () => {
+  splashOpen = false;
+  const el = document.getElementById('splash');
+  el.classList.add('out');
+  setTimeout(() => { el.hidden = true; }, 450);
 };
 
 /* =========================================================
@@ -191,7 +240,7 @@ const viewSetup = () => `
 
 const scaleButtons = (value, c) =>
   [1, 2, 3, 4, 5]
-    .map((n) => `<button class="${value === n ? 'on' : ''}" data-action="score" data-c="${c}" data-v="${n}">${n}</button>`)
+    .map((n) => `<button class="${value === n ? 'on' : ''}" data-action="score" data-c="${c}" data-v="${n}" aria-label="ציון ${n}">${n}</button>`)
     .join('');
 
 const meterBar = () =>
@@ -200,15 +249,17 @@ const meterBar = () =>
 const viewScores = () => {
   if (!state.soldiers.length) return viewSetup();
   const s = state.soldiers[state.current];
+  const last = state.current === state.soldiers.length - 1;
   return `
     <div class="card">
       <h2>חניכה ${state.current + 1} מתוך ${state.soldiers.length}</h2>
       ${meterBar()}
       <input type="text" id="name" value="${s.name}" placeholder="שם החניכה">
+      <div class="live"><span>דורגו <b>${ratedCount(state.current)}</b> מתוך ${CRITERIA.length}</span><span>ממוצע <b>${soldierAverage(state.current).toFixed(2)}</b></span></div>
       ${CRITERIA.map((c, i) => `<div class="crit"><b>${c}</b><div class="scale">${scaleButtons(s.scores[i], i)}</div></div>`).join('')}
       <div class="row">
         <button class="btn" data-action="prevSoldier">${icon('prev')} קודמת</button>
-        <button class="btn signal" data-action="nextSoldier">הבאה ${icon('next')}</button>
+        <button class="btn signal" data-action="nextSoldier">${last ? `לסיכום ${icon('check')}` : `הבאה ${icon('next')}`}</button>
       </div>
     </div>`;
 };
@@ -223,6 +274,7 @@ const viewSummary = () => `
         ${CRITERIA.map((_, c) => `<td>${s.scores[c] || '–'}</td>`).join('')}
         <td><b>${soldierAverage(id).toFixed(2)}</b></td></tr>`).join('')}
     </table></div>
+    <button class="btn signal block" data-action="goTo" data-step="3">שלב הבא: שלישונים ${icon('next')}</button>
   </div>`;
 
 const poolSlot = (id) => `
@@ -253,7 +305,7 @@ const viewThirds = () => {
       <h2>${icon('layers')} השלישונים של המ"פ</h2>
       <p class="muted">שבצי כל חניכה בשליש, וסדרי אותן מהגבוהה לנמוכה. הראשונה בשליש העליון היא המצטיינת.</p>
       <b>ממתינות לשיבוץ (${pool.length})</b>
-      ${pool.map(poolSlot).join('') || '<div class="empty">כל החניכות שובצו.</div>'}
+      ${pool.map(poolSlot).join('') || '<div class="empty">כל החניכות שובצו. אפשר להמשיך לכללים.</div>'}
     </div>
     ${TIERS.map(tierBlock).join('')}`;
 };
@@ -268,30 +320,45 @@ const ruleCell = (d, { key, name }) => `
     </div>
   </div>`;
 
-const viewRules = () => `
+const deptCard = (dept) => `
+  <div class="card">
+    <div class="dept-head">
+      <h3>${dept.name}</h3>
+      <button class="icon-btn del" data-action="delDept" data-d="${dept.id}" aria-label="מחיקת המדור ${dept.name}">${icon('trash')}</button>
+    </div>
+    <div class="rule-grid">${TIERS.map((t) => ruleCell(dept.id, t)).join('')}</div>
+  </div>`;
+
+const viewRules = () => {
+  const total = requestedTotal();
+  const have = state.soldiers.length;
+  return `
   <div class="card">
     <h2>${icon('sliders')} כמה חניכות מכל שליש בכל מדור</h2>
-    <p class="muted">אפשר לחזור ולשנות בכל רגע, ואז לשבץ מחדש.</p>
+    <p class="muted">אפשר להוסיף מדור חדש או למחוק מדור שלא צריך. אפשר לחזור ולשנות בכל רגע, ואז לשבץ מחדש.</p>
+    <div class="add-dept">
+      <input type="text" id="deptName" placeholder="שם מדור חדש">
+      <button class="btn signal" data-action="addDept">${icon('plus')} הוספה</button>
+    </div>
+    <div class="tally ${total > have ? 'over' : ''}">מבוקשות ${total} חניכות, בקורס ${have}${total > have ? ' (מבוקשות יותר ממה שיש)' : ''}</div>
   </div>
-  ${DEPARTMENTS.map((name, d) => `
-    <div class="card"><h3>${name}</h3>
-      <div class="rule-grid">${TIERS.map((t) => ruleCell(d, t)).join('')}</div>
-    </div>`).join('')}
+  ${state.depts.map(deptCard).join('') || '<div class="card empty">אין מדורים. הוסיפי מדור כדי להתחיל.</div>'}
   <button class="btn signal block" data-action="place">${icon('play')} שבצי לפי הכללים</button>`;
+};
 
 const chipFor = ({ id, third, fit }) => `<span class="chip ${third}">${nameOf(id)} (${fit.toFixed(1)})</span>`;
 
-const resultCard = (name, d) => {
-  const { picked, missing } = state.results[d];
+const resultCard = (dept) => {
+  const { picked, missing } = state.results[dept.id] || { picked: [], missing: 0 };
   return `
-    <div class="card"><h3>${name}</h3>
+    <div class="card"><h3>${dept.name}</h3>
       ${picked.map(chipFor).join('') || '<span class="muted">לא הוגדרו חניכות למדור</span>'}
       ${missing ? `<div class="warn">${icon('alert')} חסרות ${missing} חניכות שעומדות בתנאי הסף</div>` : ''}
     </div>`;
 };
 
 const viewResults = () => {
-  if (!state.results) return `<div class="card"><p class="muted">עוד לא בוצע שיבוץ. עברי ללשונית "כללים".</p></div>`;
+  if (!state.results) return `<div class="card"><p class="muted">עוד לא בוצע שיבוץ.</p><button class="btn signal block" data-action="goRules">${icon('sliders')} לכללים</button></div>`;
   const assigned = new Set(Object.values(state.results).flatMap((r) => r.picked.map((p) => p.id)));
   const free = state.soldiers.map((_, i) => i).filter((i) => !assigned.has(i));
   return `
@@ -301,7 +368,7 @@ const viewResults = () => {
         ? `<div class="stamp">${icon('shield')} אושר על ידי המ"פ</div>`
         : '<p class="muted">בדקי את החלוקה. אם משהו לא מתאים, ערכי את הכללים ושבצי שוב.</p>'}
     </div>
-    ${DEPARTMENTS.map(resultCard).join('')}
+    ${state.depts.map(resultCard).join('')}
     <div class="card"><h3>ללא שיבוץ</h3>${free.map((i) => `<span class="chip">${nameOf(i)}</span>`).join('') || 'אין'}</div>
     <div class="no-print">
       ${state.approved
@@ -347,7 +414,9 @@ const saveCurrentName = () => {
 const startList = () => {
   const count = parseInt(document.getElementById('count').value, 10);
   if (!count || count < 3) return alert('נא להזין לפחות 3 חניכות');
-  state = { ...defaultState(), soldiers: Array.from({ length: count }, () => ({ name: '', scores: {} })) };
+  if (state.soldiers.length && !confirm('זה ימחק את הציונים והשלישונים הקיימים. להמשיך?')) return;
+  const { depts, rules } = state;
+  state = { ...defaultState(), depts, rules, soldiers: Array.from({ length: count }, () => ({ name: '', scores: {} })) };
   goToStep(1);
 };
 
@@ -376,11 +445,37 @@ const changeThirds = (change) => {
 const changeRule = (d, key, delta) => {
   const rule = getRule(d);
   state.rules[d] = { ...rule, [key]: Math.max(0, rule[key] + delta) };
+  invalidateResults();
   saveState();
   render(true);
 };
 
+const addDept = () => {
+  const input = document.getElementById('deptName');
+  const name = input.value.trim();
+  if (!name) return toast('כתבי שם למדור');
+  if (state.depts.some((d) => d.name === name)) return toast('כבר יש מדור בשם הזה');
+  const id = Math.max(-1, ...state.depts.map((d) => d.id)) + 1;
+  state.depts.push({ id, name, col: null });
+  invalidateResults();
+  saveState();
+  render(true);
+  toast(`המדור "${name}" נוסף`);
+};
+
+const deleteDept = (id) => {
+  const dept = state.depts.find((d) => d.id === id);
+  if (!dept || !confirm(`למחוק את המדור "${dept.name}"?`)) return;
+  state.depts = state.depts.filter((d) => d.id !== id);
+  delete state.rules[id];
+  invalidateResults();
+  saveState();
+  render(true);
+  toast(`המדור "${dept.name}" נמחק`);
+};
+
 const placeAndShow = () => {
+  if (!state.depts.length) return toast('אין מדורים לשיבוץ');
   if (unplacedIds().length && !confirm('יש חניכות שלא שובצו בשלישונים. להמשיך בלעדיהן?')) return;
   runPlacement();
   goToStep(5);
@@ -390,9 +485,12 @@ const approvePlacement = () => {
   state.approved = true;
   saveState();
   render();
+  toast('החלוקה אושרה');
 };
 
 const ACTIONS = {
+  enter: () => { closeSplash(); goToStep(0); },
+  resume: () => { closeSplash(); render(); },
   start: startList,
   goTo: (el) => { saveCurrentName(); goToStep(+el.dataset.step); },
   score: (el) => setScore(+el.dataset.c, +el.dataset.v),
@@ -403,6 +501,8 @@ const ACTIONS = {
   moveUp: (el) => changeThirds(() => moveInThird(el.dataset.k, +el.dataset.i, -1)),
   moveDown: (el) => changeThirds(() => moveInThird(el.dataset.k, +el.dataset.i, 1)),
   rule: (el) => changeRule(+el.dataset.d, el.dataset.k, +el.dataset.delta),
+  addDept,
+  delDept: (el) => deleteDept(+el.dataset.d),
   place: placeAndShow,
   approve: approvePlacement,
   pdf: () => window.print(),
@@ -421,4 +521,9 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'name') { saveCurrentName(); saveState(); }
 });
 
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'deptName') addDept();
+});
+
+renderSplash();
 render();
