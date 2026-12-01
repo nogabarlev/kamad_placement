@@ -22,12 +22,12 @@ main { padding: 16px; max-width: 720px; margin: auto; }
 svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* ===== כותרת ===== */
-.top {
+.app-header {
   background: var(--ink); color: var(--white);
   padding: 14px 18px 16px; border-bottom: 6px solid var(--signal);
 }
-.top-label { font-size: .8rem; opacity: .7; }
-.top h1 { margin: 2px 0 0; font-size: 1.7rem; font-weight: 800; }
+.app-label { font-size: .8rem; opacity: .7; }
+.app-header h1 { margin: 2px 0 0; font-size: 1.7rem; font-weight: 800; }
 
 /* ===== סרגל ניווט תחתון ===== */
 .tabs {
@@ -136,7 +136,7 @@ th { background: var(--paper); }
 
 /* ===== הדפסה ל-PDF ===== */
 @media print {
-  .top, .tabs, .no-print { display: none !important; }
+  .app-header, .tabs, .no-print { display: none !important; }
   body { background: #fff; padding: 0; }
   .card { box-shadow: none; break-inside: avoid; }
 }
