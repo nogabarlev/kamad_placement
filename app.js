@@ -10,7 +10,7 @@ const CRITERIA = [
 ];
 
 const DEPARTMENTS = [
-  'צפ"ה', 'רקטי', 'חק"א', 'נט"ר', 'תוחתן', 'ניהו"ש', 'איכון',
+  'צפ"ה', 'רקטי', 'חק"א', 'נט"ר', 'תותחן', 'ניהו"ש', 'איכון',
   'רועם', 'הפעל"ש צאלים', 'הפעל"ש שבטה', 'מורן', 'רוכש', 'מיתר',
 ];
 
@@ -206,13 +206,51 @@ const runPlacement = () => {
 /* =========================================================
    מסך פתיחה
    ========================================================= */
+const SPLASH_RINGS = `
+  <svg class="rings" viewBox="0 0 400 400" aria-hidden="true">
+    <circle cx="200" cy="200" r="70"/><circle cx="200" cy="200" r="110"/>
+    <circle class="dash" cx="200" cy="200" r="150"/><circle cx="200" cy="200" r="190"/>
+    <g class="spin"><circle cx="200" cy="50" r="7" fill="#a97c24"/><circle cx="330" cy="275" r="5" fill="#3f7c6d"/><circle cx="85" cy="300" r="6" fill="#76679a"/></g>
+    <g class="spin rev"><circle cx="200" cy="10" r="5" fill="#76679a"/><circle cx="35" cy="240" r="7" fill="#3d6f8e"/><circle cx="360" cy="150" r="4" fill="#a97c24"/></g>
+  </svg>`;
+
+const splashPath = (d, color, delay) => `
+  <path class="route" d="${d}" stroke="${color}"/>
+  <circle class="traveler" r="6" fill="${color}" opacity="0">
+    <animateMotion path="${d}" dur="3s" begin="${delay}s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;0.65;1" calcMode="linear"/>
+    <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.1;0.6;0.7;1" dur="3s" begin="${delay}s" repeatCount="indefinite"/>
+  </circle>`;
+
+const splashNode = (key, x, y, iconName) => `
+  <g class="node ${key}">
+    <circle cx="${x}" cy="${y}" r="27"/>
+    <g class="node-icon" transform="translate(${x - 12} ${y - 12})">${ICON_PATHS[iconName]}</g>
+  </g>`;
+
+const SPLASH_FLOW = `
+  <svg class="flow" viewBox="0 0 260 260" aria-hidden="true">
+    ${splashPath('M130 140 Q164 84 130 24', '#a97c24', 0.8)}
+    ${splashPath('M130 140 Q164 200 232 198', '#3f7c6d', 1.8)}
+    ${splashPath('M130 140 Q60 132 28 198', '#76679a', 2.8)}
+    <g class="core">
+      <circle class="halo" cx="130" cy="140" r="36"/>
+      <circle class="disc" cx="130" cy="140" r="36"/>
+      <circle class="person" cx="130" cy="130" r="9"/>
+      <path class="person" d="M113 159a17 17 0 0 1 34 0"/>
+    </g>
+    ${splashNode('top', 130, 24, 'star')}
+    ${splashNode('mid', 232, 198, 'flag')}
+    ${splashNode('low', 28, 198, 'shield')}
+  </svg>`;
+
 const renderSplash = () => {
   const hasData = state.soldiers.length > 0;
   document.getElementById('splash').innerHTML = `
+    <i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i>
+    <i class="fl f1"></i><i class="fl f2"></i><i class="fl f3"></i><i class="fl f4"></i><i class="fl f5"></i><i class="fl f6"></i>
     <div class="splash-inner">
-      <div class="emblem"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+      <div class="hero">${SPLASH_RINGS}${SPLASH_FLOW}</div>
       <h1>שיבוץ חניכות<br>למדורים</h1>
-      <p>מזינים ציונים, מסדרים שלישונים, ומקבלים הצעת חלוקה למדורים.</p>
       ${hasData
         ? `<button class="btn signal block" data-action="resume">${icon('play')} המשך מאיפה שעצרתי</button>
            <button class="btn block" data-action="enter">התחלה מחדש</button>`
