@@ -83,6 +83,8 @@ const ICON_PATHS = {
   play: '<path d="M5 3 19 12 5 21Z"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   trash: '<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
 };
 
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
@@ -101,6 +103,9 @@ const vibe = (ms = 10) => { try { if (navigator.vibrate) navigator.vibrate(ms); 
    ניהול מצב (state) ושמירה
    מדור = { id, name, col }  (col = עמודה בטבלת תנאי הסף, null = מדור חדש בלי תנאי סף)
    חניכה = { uid, name, ratings: { [מזהה מפקדת]: { fam, scores, at } } }
+   room = קוד החדר המשותף (null = עוד לא בחדר)
+   החניכות, המפקדות והציונים מסונכרנים בזמן אמת דרך החדר.
+   שלישונים, כללים ותוצאות נשארים מקומיים אצל המ"פ.
    ========================================================= */
 const defaultDepts = () => DEPARTMENTS.map((name, i) => ({ id: i, name, col: i }));
 
@@ -108,6 +113,7 @@ const defaultState = () => ({
   step: 0,
   current: null,        // null = רשימת החניכות, מספר = טופס מילוי
   me: null,             // מזהה המפקדת שממלאת במכשיר הזה
+  room: null,           // קוד החדר המשותף
   commanders: {},       // מזהה -> שם
   soldiers: [],
   thirds: { top: [], mid: [], low: [] },
@@ -159,6 +165,108 @@ const toast = (msg) => {
 };
 
 /* =========================================================
+   חיבור לשרת (Firebase Realtime Database)
+   מבנה בשרת:
+   rooms/{קוד}/soldiers/{uid} = { name, order }
+   rooms/{קוד}/commanders/{cid} = שם
+   rooms/{קוד}/ratings/{uid}/{cid} = { fam, at, s: { c0: ציון, c1: ... } }
+   כל מפקדת כותבת רק לענף של עצמה, אז אין התנגשויות בציונים.
+   ========================================================= */
+let db = null;
+let online = false;
+let roomRef = null;
+
+try {
+  const cfg = window.FIREBASE_CONFIG;
+  if (window.firebase && cfg && cfg.databaseURL && !cfg.databaseURL.includes('YOUR-PROJECT')) {
+    firebase.initializeApp(cfg);
+    db = firebase.database();
+  }
+} catch (e) {
+  db = null;
+}
+
+const requireDb = () => {
+  if (!db) { toast('החיבור לשרת עוד לא הוגדר (firebase-config.js)'); return false; }
+  return true;
+};
+
+const withTimeout = (promise, ms = 10000) =>
+  Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+/* כתיבה לחדר: מעדכנת כמה נתיבים בבת אחת */
+const pushRemote = (updates) => {
+  if (!db || !state.room) return;
+  db.ref(`rooms/${state.room}`).update(updates).catch(() => toast('השמירה לשרת נכשלה'));
+};
+
+const normalizeRatings = (raw) => {
+  const out = {};
+  Object.entries(raw || {}).forEach(([cid, r]) => {
+    const scores = {};
+    Object.entries(r.s || {}).forEach(([k, v]) => {
+      if (/^c\d+$/.test(k) && v) scores[+k.slice(1)] = v;
+    });
+    out[cid] = { fam: r.fam || 0, scores, at: r.at || 0 };
+  });
+  return out;
+};
+
+const toRemoteRating = (r) => {
+  const s = {};
+  Object.entries(r.scores || {}).forEach(([c, v]) => { if (v) s[`c${c}`] = v; });
+  return { fam: r.fam || 0, at: r.at || 0, s };
+};
+
+const invalidateResults = () => { state.results = null; state.approved = false; };
+
+/* קבלת נתונים מהשרת ומיזוגם למצב המקומי */
+const applyRemote = (data) => {
+  const before = JSON.stringify(state.soldiers.map((s) => s.ratings));
+  const myName = state.me ? state.commanders[state.me] : null;
+
+  state.commanders = { ...(data.commanders || {}) };
+  if (state.me && myName && !state.commanders[state.me]) state.commanders[state.me] = myName;
+
+  state.soldiers = Object.entries(data.soldiers || {})
+    .sort((a, b) => (a[1].order || 0) - (b[1].order || 0))
+    .map(([id, s]) => ({ uid: id, name: s.name || '', ratings: normalizeRatings((data.ratings || {})[id]) }));
+
+  if (state.current !== null && !state.soldiers[state.current]) state.current = null;
+  if (JSON.stringify(state.soldiers.map((s) => s.ratings)) !== before) invalidateResults();
+};
+
+const onRemote = (snap) => {
+  const data = snap.val();
+  if (!data) { toast('החדר לא נמצא בשרת'); return; }
+  applyRemote(data);
+  saveState();
+  /* אם מקלידים עכשיו בשדה, לא מציירים מחדש כדי לא להפריע */
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return;
+  render(true);
+};
+
+const unsubscribe = () => {
+  if (roomRef) roomRef.off('value');
+  roomRef = null;
+};
+
+const subscribe = () => {
+  unsubscribe();
+  if (!db || !state.room) return;
+  roomRef = db.ref(`rooms/${state.room}`);
+  roomRef.on('value', onRemote, () => toast('אין גישה לחדר. בדקי את כללי האבטחה ב-Firebase'));
+};
+
+if (db) {
+  db.ref('.info/connected').on('value', (snap) => {
+    online = !!snap.val();
+    renderWho();
+  });
+}
+
+/* =========================================================
    עזרים: שמות, ציונים משוקללים, שלישונים
    ========================================================= */
 const nameOf = (id) => esc(state.soldiers[id].name || `חניכה ${id + 1}`);
@@ -207,8 +315,6 @@ const getRule = (d) => ({ top: 0, mid: 0, low: 0, ...state.rules[d] });
 
 const requestedTotal = () =>
   state.depts.reduce((sum, d) => sum + TIERS.reduce((s, t) => s + getRule(d.id)[t.key], 0), 0);
-
-const invalidateResults = () => { state.results = null; state.approved = false; };
 
 /* =========================================================
    עריכת שלישונים על ידי המ"פ
@@ -274,78 +380,112 @@ const runPlacement = () => {
 };
 
 /* =========================================================
-   שיתוף בין מפקדות: ייצוא וייבוא קובץ, עם מיזוג
+   חדר משותף: יצירה, הצטרפות ויציאה
    ========================================================= */
-const exportFile = async () => {
-  if (!state.soldiers.length) return toast('אין עדיין רשימת חניכות לייצוא');
-  const who = (state.commanders[state.me] || 'ציונים').replace(/\s+/g, '-');
-  const payload = JSON.stringify({ kind: 'placement-ratings', v: 3, commanders: state.commanders, soldiers: state.soldiers });
-  const file = new File([payload], `שיבוץ-${who}.json`, { type: 'application/json' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: 'ציוני חניכות' });
-      return;
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-    }
+const makeRoomCode = async () => {
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  for (let t = 0; t < 5; t += 1) {
+    const bytes = crypto.getRandomValues(new Uint8Array(5));
+    const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+    const snap = await withTimeout(db.ref(`rooms/${code}/meta`).once('value'));
+    if (!snap.exists()) return code;
   }
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-  toast('הקובץ נשמר במכשיר');
+  throw new Error('no-code');
 };
 
-const importData = (text) => {
-  let data;
-  try { data = JSON.parse(text); } catch (e) { return toast('הקובץ לא תקין'); }
-  if (!data || data.kind !== 'placement-ratings' || !Array.isArray(data.soldiers)) {
-    return toast('זה לא קובץ של האפליקציה');
-  }
+const createRoom = async () => {
+  if (!state.me) return toast('קודם כותבים מי ממלאת, למעלה');
+  if (!requireDb()) return;
 
-  const myName = state.me ? state.commanders[state.me] : null;
-  const sameList = state.soldiers.some((l) => data.soldiers.some((s) => s.uid === l.uid));
-  let updated = 0;
+  const lines = document.getElementById('names').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  const count = lines.length || parseInt(document.getElementById('count').value, 10);
+  const legacy = !count && state.soldiers.length > 0; // רשימה מקומית מהגרסה הקודמת
+  if (!legacy && (!count || count < 3)) return alert('נא להזין לפחות 3 חניכות');
 
-  if (!state.soldiers.length || !sameList) {
-    if (state.soldiers.length && !confirm('הקובץ שייך לרשימת חניכות אחרת. להחליף את הרשימה הקיימת ואת כל הציונים במכשיר?')) return;
-    state.soldiers = data.soldiers;
-    state.thirds = { top: [], mid: [], low: [] };
-    state.current = null;
-    state.commanders = { ...(data.commanders || {}) };
-    if (state.me && myName) state.commanders[state.me] = myName;
-    updated = state.soldiers.reduce((n, s) => n + Object.values(s.ratings || {}).filter(hasContent).length, 0);
-  } else {
-    data.soldiers.forEach((inc) => {
-      const local = state.soldiers.find((l) => l.uid === inc.uid);
-      if (!local) { state.soldiers.push(inc); return; }
-      if (!local.name && inc.name) local.name = inc.name;
-      Object.entries(inc.ratings || {}).forEach(([cid, r]) => {
-        if (cid === state.me && (local.ratings[cid]?.at || 0) >= (r.at || 0)) return;
-        const mineNow = local.ratings[cid];
-        if (!mineNow || (r.at || 0) > (mineNow.at || 0)) { local.ratings[cid] = r; updated += 1; }
+  const list = legacy
+    ? state.soldiers
+    : Array.from({ length: count }, (_, i) => ({ uid: uid(), name: lines[i] || '', ratings: {} }));
+
+  try {
+    const code = await makeRoomCode();
+    const data = { meta: { created: Date.now() }, commanders: { ...state.commanders }, soldiers: {}, ratings: {} };
+    list.forEach((s, i) => {
+      data.soldiers[s.uid] = { name: s.name || '', order: i };
+      Object.entries(s.ratings || {}).forEach(([cid, r]) => {
+        if (!hasContent(r)) return;
+        data.ratings[s.uid] = data.ratings[s.uid] || {};
+        data.ratings[s.uid][cid] = toRemoteRating(r);
       });
     });
-    Object.entries(data.commanders || {}).forEach(([cid, name]) => {
-      if (!state.commanders[cid] || cid !== state.me) state.commanders[cid] = name;
-    });
-  }
+    await withTimeout(db.ref(`rooms/${code}`).set(data));
 
-  invalidateResults();
+    const { depts, rules, commanders, me } = state;
+    state = legacy
+      ? { ...state, room: code, current: null }
+      : { ...defaultState(), depts, rules, commanders, me, soldiers: list, room: code };
+    subscribe();
+    toast(`החדר נוצר. הקוד: ${code}`);
+    goToStep(1);
+  } catch (e) {
+    toast('לא הצלחתי ליצור חדר. בדקי חיבור לאינטרנט');
+  }
+};
+
+const joinRoom = async () => {
+  if (!state.me) return toast('קודם כותבים מי ממלאת, למעלה');
+  if (!requireDb()) return;
+
+  const code = document.getElementById('roomCode').value.trim().toUpperCase();
+  if (code.length < 4) return toast('כתבי את קוד החדר');
+
+  try {
+    const snap = await withTimeout(db.ref(`rooms/${code}`).once('value'));
+    const data = snap.val();
+    if (!data || !data.soldiers) return toast('לא נמצא חדר עם הקוד הזה');
+
+    const myName = state.commanders[state.me];
+    await withTimeout(db.ref(`rooms/${code}/commanders/${state.me}`).set(myName));
+
+    const { depts, rules, me } = state;
+    state = { ...defaultState(), depts, rules, me, room: code };
+    applyRemote({ ...data, commanders: { ...(data.commanders || {}), [me]: myName } });
+    saveState();
+    subscribe();
+    toast('הצטרפת לחדר');
+    goToStep(1);
+  } catch (e) {
+    toast('לא הצלחתי להצטרף. בדקי חיבור לאינטרנט');
+  }
+};
+
+const leaveRoom = () => {
+  if (!confirm('לצאת מהחדר? הציונים נשארים בחדר, ואפשר להצטרף שוב עם הקוד.')) return;
+  unsubscribe();
+  const { depts, rules, me, commanders } = state;
+  state = { ...defaultState(), depts, rules, me, commanders: me ? { [me]: commanders[me] } : {} };
   saveState();
-  render(true);
-  toast(updated ? `נטענו ${updated} מילויים` : 'אין בקובץ מילויים חדשים');
+  render();
+};
+
+const copyCode = () => {
+  const done = () => toast('הקוד הועתק');
+  if (navigator.clipboard) navigator.clipboard.writeText(state.room).then(done, () => toast('לא הצלחתי להעתיק'));
+  else toast('לא הצלחתי להעתיק');
+};
+
+const shareCode = async () => {
+  const text = `קוד החדר לשיבוץ חניכות: ${state.room}`;
+  if (navigator.share) {
+    try { await navigator.share({ text, url: location.href }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  copyCode();
 };
 
 /* =========================================================
    מסך פתיחה - מכ"ם
    ========================================================= */
 const STEP_INFO = [
-  { t: 'מילוי ציונים', d: 'כל מפקדת ממלאת ציונים ומדד היכרות על כל חניכה, גם במקביל לאחרות.' },
+  { t: 'מילוי ציונים', d: 'כל מפקדת ממלאת ציונים ומדד היכרות על כל חניכה, והשינויים של כולן מופיעים אצל כולן בזמן אמת.' },
   { t: 'שלישונים', d: 'המ"פ מסדרת את החניכות בשלושה שלישים, מהגבוהה לנמוכה.' },
   { t: 'שיבוץ', d: 'המערכת בוחרת לכל מדור את החניכות שעומדות בתנאי הסף שלו.' },
 ];
@@ -396,12 +536,6 @@ const initSplash = () => {
     setSplashStep(cur);
     vibe(8);
   }));
-
-  /* פרלקסה: התמונה והלוגו זזים קצת עם האצבע או העכבר */
-  splash.addEventListener('pointermove', (e) => {
-    splash.style.setProperty('--px', ((e.clientX / window.innerWidth - 0.5) * 2).toFixed(3));
-    splash.style.setProperty('--py', ((e.clientY / window.innerHeight - 0.5) * 2).toFixed(3));
-  });
 
   /* החלקה לכניסה (גם לחיצה רגילה או מקלדת עובדות) */
   const slide = document.getElementById('slide');
@@ -462,43 +596,56 @@ const closeSplash = () => {
 /* =========================================================
    תבניות תצוגה לכל שלב
    ========================================================= */
-const viewSetup = () => {
-  const others = Object.entries(state.commanders).filter(([cid]) => cid !== state.me);
-  const hasList = state.soldiers.length > 0;
+const viewRoomCards = () => {
+  if (state.room) {
+    const names = Object.values(state.commanders).map((n) => `<span class="mk">${esc(n)}</span>`).join('');
+    return `
+  <div class="card rv">
+    <h2>${icon('users')} חדר משותף</h2>
+    <p class="muted">מפקדת שמצטרפת לחדר מזינה את הקוד הזה. מרגע שהיא בפנים, כל ציון שכל אחת מזינה מופיע אצל כולן מיד.</p>
+    <div class="room-code" dir="ltr">${esc(state.room)}</div>
+    <div class="row">
+      <button class="btn signal" data-action="shareCode">${icon('share')} שיתוף הקוד</button>
+      <button class="btn" data-action="copyCode">${icon('copy')} העתקה</button>
+    </div>
+    <p class="muted tight">${state.soldiers.length} חניכות בחדר. מפקדות בחדר:</p>
+    <div class="chips">${names}</div>
+    <button class="btn ghost block" data-action="leaveRoom">${icon('x')} יציאה מהחדר</button>
+  </div>`;
+  }
+  const hasLocal = state.soldiers.length > 0;
   return `
   <div class="card rv">
-    <h2>${icon('user')} מי ממלאת?</h2>
-    <p class="muted">כל מפקדת ממלאת בשם שלה, והציונים נשמרים לפי השם. כך אפשר למלא על אותה חניכה בכמה מפקדות.</p>
-    <input type="text" id="meName" value="${state.me ? esc(state.commanders[state.me]) : ''}" placeholder="שם המפקדת">
-    <button class="btn signal block" data-action="saveMe">${icon('check')} ${state.me ? 'עדכון שם' : 'כניסה'}</button>
-    ${others.length ? `<p class="muted tight">מפקדות נוספות במכשיר הזה, להחלפה:</p>
-      <div class="chips">${others.map(([cid, n]) => `<button class="mk pick-me" data-action="switchMe" data-c="${cid}">${esc(n)}</button>`).join('')}</div>` : ''}
-  </div>
-
-  <div class="card rv">
-    <h2>${icon('users')} ${hasList ? `רשימת חניכות (${state.soldiers.length})` : 'רשימת החניכות'}</h2>
-    <p class="muted">${hasList
-      ? 'יצירת רשימה חדשה מוחקת את כל הציונים והשלישונים הקיימים.'
-      : 'מדביקות שמות, שם בכל שורה, או מזינות רק כמה חניכות יש. מפקדת שקיבלה קובץ מהמפקדת שיצרה את הרשימה לא יוצרת כאן כלום, רק מייבאת את הקובץ למטה.'}</p>
+    <h2>${icon('users')} יצירת חדר חדש</h2>
+    <p class="muted">${hasLocal
+      ? 'יש במכשיר רשימה מהגרסה הקודמת. משאירות את השדות ריקים כדי להעלות אותה לחדר חדש, או ממלאות כדי ליצור רשימה אחרת.'
+      : 'מפקדת אחת יוצרת את הרשימה ומקבלת קוד חדר. שאר המפקדות מצטרפות עם הקוד. מדביקות שמות, שם בכל שורה, או מזינות רק כמה חניכות יש.'}</p>
     <textarea id="names" rows="4" placeholder="שם בכל שורה"></textarea>
     <input type="number" id="count" min="3" max="80" placeholder="או: מספר חניכות, לדוגמה 24">
-    <button class="btn signal block" data-action="start">${icon('play')} ${hasList ? 'יצירת רשימה חדשה' : 'יצירת הרשימה'}</button>
+    <button class="btn signal block" data-action="createRoom">${icon('play')} יצירת חדר</button>
   </div>
 
   <div class="card rv">
-    <h2>${icon('download')} מילוי במקביל עם מפקדות אחרות</h2>
-    <p class="muted">כל מפקדת ממלאת במכשיר שלה. בסוף שולחות זו לזו את הקובץ (בווטסאפ, למשל) ומייבאות. הייבוא ממזג את המילויים ולא דורס מילויים של אחרות. כשכמה מפקדות מילאו על אותה חניכה, הציון הסופי הוא ממוצע משוקלל לפי מדד ההיכרות של כל אחת.</p>
-    <div class="row">
-      <button class="btn signal" data-action="exportFile">${icon('download')} ייצוא המילוי</button>
-      <button class="btn" data-action="importPick">${icon('upload')} ייבוא קובץ</button>
-    </div>
+    <h2>${icon('download')} הצטרפות לחדר קיים</h2>
+    <p class="muted">קיבלת קוד ממפקדת אחרת? כתבי אותו כאן. את הרשימה לא יוצרים מחדש.</p>
+    <input type="text" id="roomCode" dir="ltr" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="קוד החדר">
+    <button class="btn block" data-action="join">${icon('next')} הצטרפות</button>
   </div>`;
 };
+
+const viewSetup = () => `
+  <div class="card rv">
+    <h2>${icon('user')} מי ממלאת?</h2>
+    <p class="muted">כל מפקדת ממלאת בשם שלה, מהמכשיר שלה. הציונים נשמרים לפי השם.</p>
+    <input type="text" id="meName" value="${state.me ? esc(state.commanders[state.me] || '') : ''}" placeholder="שם המפקדת">
+    <button class="btn signal block" data-action="saveMe">${icon('check')} ${state.me ? 'עדכון שם' : 'כניסה'}</button>
+  </div>
+  ${viewRoomCards()}`;
 
 const needSetup = () => `
   <div class="card rv">
     <h2>${icon('alert')} צריך להגדיר לפני שממלאים</h2>
-    <p class="muted">${!state.me ? 'בחרי מי ממלאת.' : ''} ${!state.soldiers.length ? 'צרי רשימת חניכות או ייבאי קובץ.' : ''}</p>
+    <p class="muted">${!state.me ? 'כתבי מי ממלאת.' : ''} ${!state.soldiers.length ? 'צרי חדר חדש או הצטרפי לחדר קיים עם קוד.' : ''}</p>
     <button class="btn signal block" data-action="goTo" data-step="0">${icon('users')} להגדרות</button>
   </div>`;
 
@@ -539,7 +686,7 @@ const viewRoster = () => {
   return `
     <div class="card rv">
       <h2>${icon('list')} ${esc(state.commanders[state.me])}, מילוי על חניכות</h2>
-      <p class="muted">בחרי חניכה כדי למלא. אפשר למלא בכל סדר, וגם על חניכה שמפקדת אחרת כבר מילאה עליה. המספר ליד שם מפקדת הוא מדד ההיכרות שלה.</p>
+      <p class="muted">בחרי חניכה כדי למלא. אפשר למלא בכל סדר, וגם על חניכה שמפקדת אחרת כבר מילאה עליה. מה שמפקדות אחרות ממלאות מופיע כאן מיד, והמספר ליד שמן הוא מדד ההיכרות שלהן.</p>
       ${rosterMeter()}
       <div class="live"><span>הושלמו <b>${doneCount}</b> מתוך ${state.soldiers.length}</span></div>
     </div>
@@ -726,10 +873,16 @@ const renderTabs = () => {
     .join('');
 };
 
+/* שם המפקדת בכותרת + נקודת חיבור לחדר (ירוקה = מחובר) */
+const renderWho = () => {
+  const dot = state.room ? `<span class="dot ${online ? 'on' : ''}" title="${online ? 'מחובר לחדר' : 'אין חיבור'}"></span>` : '';
+  document.getElementById('who').innerHTML = `${icon('user')} ${state.me ? cname(state.me) : 'בחרי מפקדת'}${dot}`;
+};
+
 const render = (keepScroll = false) => {
   const scrollY = window.scrollY;
   document.getElementById('title').textContent = STEPS[state.step].title;
-  document.getElementById('who').innerHTML = `${icon('user')} ${state.me ? cname(state.me) : 'בחרי מפקדת'}`;
+  renderWho();
   document.querySelector('.app-header').style.setProperty('--p', `${((state.step + 1) / STEPS.length) * 100}%`);
   renderTabs();
   const view = document.getElementById('view');
@@ -749,52 +902,36 @@ const goToStep = (step) => {
    ========================================================= */
 const saveCurrentName = () => {
   const input = document.getElementById('name');
-  if (input && state.current !== null && state.soldiers[state.current]) state.soldiers[state.current].name = input.value.trim();
+  if (!input || state.current === null || !state.soldiers[state.current]) return;
+  const s = state.soldiers[state.current];
+  const value = input.value.trim();
+  if (value === s.name) return;
+  s.name = value;
+  pushRemote({ [`soldiers/${s.uid}/name`]: value });
 };
 
 const saveMe = () => {
   const name = document.getElementById('meName').value.trim();
   if (!name) return toast('כתבי שם מפקדת');
-  if (state.me) {
-    state.commanders[state.me] = name;
-  } else {
-    const cid = uid();
-    state.commanders[cid] = name;
-    state.me = cid;
-  }
+  if (!state.me) state.me = uid();
+  state.commanders[state.me] = name;
+  pushRemote({ [`commanders/${state.me}`]: name });
   saveState();
   render(true);
   toast(`שלום ${name}`);
 };
 
-const switchMe = (cid) => {
-  state.me = cid;
-  state.current = null;
-  saveState();
-  render(true);
-  toast(`מילוי בשם ${state.commanders[cid]}`);
-};
-
-const startList = () => {
-  if (!state.me) return toast('קודם כותבים מי ממלאת, למעלה');
-  const lines = document.getElementById('names').value.split('\n').map((s) => s.trim()).filter(Boolean);
-  const count = lines.length || parseInt(document.getElementById('count').value, 10);
-  if (!count || count < 3) return alert('נא להזין לפחות 3 חניכות');
-  if (state.soldiers.length && !confirm('זה ימחק את הציונים והשלישונים הקיימים. להמשיך?')) return;
-  const { depts, rules, commanders, me } = state;
-  state = {
-    ...defaultState(), depts, rules, commanders, me,
-    soldiers: Array.from({ length: count }, (_, i) => ({ uid: uid(), name: lines[i] || '', ratings: {} })),
-  };
-  goToStep(1);
-};
-
 const setScore = (criterion, value) => {
   saveCurrentName();
+  const s = state.soldiers[state.current];
   const r = ensureMine(state.current);
   if (r.scores[criterion] === value) delete r.scores[criterion];
   else r.scores[criterion] = value;
   r.at = Date.now();
+  pushRemote({
+    [`ratings/${s.uid}/${state.me}/s/c${criterion}`]: r.scores[criterion] ?? null,
+    [`ratings/${s.uid}/${state.me}/at`]: r.at,
+  });
   invalidateResults();
   saveState();
   vibe();
@@ -803,9 +940,14 @@ const setScore = (criterion, value) => {
 
 const setFam = (value) => {
   saveCurrentName();
+  const s = state.soldiers[state.current];
   const r = ensureMine(state.current);
   r.fam = r.fam === value ? 0 : value;
   r.at = Date.now();
+  pushRemote({
+    [`ratings/${s.uid}/${state.me}/fam`]: r.fam || null,
+    [`ratings/${s.uid}/${state.me}/at`]: r.at,
+  });
   invalidateResults();
   saveState();
   vibe(14);
@@ -878,8 +1020,11 @@ const ACTIONS = {
   enter: () => { closeSplash(); goToStep(0); },
   resume: () => { closeSplash(); render(); },
   saveMe,
-  switchMe: (el) => switchMe(el.dataset.c),
-  start: startList,
+  createRoom,
+  join: joinRoom,
+  leaveRoom,
+  copyCode,
+  shareCode,
   goTo: (el) => {
     saveCurrentName();
     const step = +el.dataset.step;
@@ -892,8 +1037,6 @@ const ACTIONS = {
   fam: (el) => setFam(+el.dataset.v),
   prevSoldier: () => moveSoldier(-1),
   nextSoldier: () => moveSoldier(1),
-  exportFile,
-  importPick: () => document.getElementById('importFile').click(),
   toThird: (el) => changeThirds(() => putInThird(+el.dataset.id, el.dataset.k)),
   unplace: (el) => changeThirds(() => removeFromThirds(+el.dataset.id)),
   moveUp: (el) => changeThirds(() => moveInThird(el.dataset.k, +el.dataset.i, -1)),
@@ -917,21 +1060,15 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'name') { saveCurrentName(); saveState(); }
-  if (e.target.id === 'importFile') {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => importData(String(reader.result));
-    reader.readAsText(file);
-    e.target.value = '';
-  }
 });
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'deptName') addDept();
   if (e.key === 'Enter' && e.target.id === 'meName') saveMe();
+  if (e.key === 'Enter' && e.target.id === 'roomCode') joinRoom();
 });
 
 renderSplash();
 initSplash();
 render();
+subscribe();
