@@ -365,7 +365,10 @@ const SPLASH_RADAR = `
 const renderSplash = () => {
   const hasData = state.soldiers.length > 0;
   document.getElementById('splash').innerHTML = `
+    <div class="sp-photo blur"></div><div class="sp-photo clear"></div><div class="sp-shade"></div>
+    <img class="sp-logo" src="logo.png" alt="">
     <div class="splash-inner">
+      <span class="eyebrow">ברוכות הבאות</span>
       <h1>שיבוץ חניכות<br>למדורים</h1>
       <p class="tagline">ממלאים ציונים, מסדרים שלישונים, והמערכת משבצת לפי תנאי הסף של כל מדור</p>
       <div class="how">
@@ -377,7 +380,8 @@ const renderSplash = () => {
         ? `<button class="btn signal block" data-action="resume">${icon('play')} המשך מאיפה שעצרתי</button>
            <button class="btn block" data-action="enter">התחלה מחדש</button>`
         : `<button class="btn signal block" data-action="enter">${icon('play')} כניסה למערכת</button>`}
-    </div>`;
+    </div>
+    <div class="credit">פותח ע"י סמל נוגה בר-לב</div>`;
 };
 
 const closeSplash = () => {
