@@ -350,26 +350,13 @@ const STEP_INFO = [
   { t: 'שיבוץ', d: 'המערכת בוחרת לכל מדור את החניכות שעומדות בתנאי הסף שלו.' },
 ];
 
-const COMPASS_SVG = `
-  <svg viewBox="0 0 80 80" aria-hidden="true">
-    <circle class="cp-ring" cx="40" cy="40" r="36"/>
-    <path class="cp-tick" d="M40 6v5M40 69v5M6 40h5M69 40h5"/>
-    <text class="cp-n" x="40" y="21">N</text>
-    <g class="needle idle" id="needle">
-      <path d="M40 14 L46 40 L40 36 L34 40Z" fill="#c9705a"/>
-      <path d="M40 66 L46 40 L40 44 L34 40Z" fill="#f5ead9"/>
-    </g>
-    <circle cx="40" cy="40" r="3" fill="#5e4a3c"/>
-  </svg>`;
-
 let splashTimer;
 
 const renderSplash = () => {
   const hasData = state.soldiers.length > 0;
   document.getElementById('splash').innerHTML = `
     <div class="sp-photo blur"></div><div class="sp-photo clear"></div><div class="sp-shade"></div>
-    <img class="sp-logo" src="logo.png" alt="">
-    <button class="sp-compass" id="compass" aria-label="מצפן">${COMPASS_SVG}</button>
+    <img class="sp-logo" src="logo.png" width="54" height="75" alt="">
     <div class="splash-inner">
       <span class="eyebrow">ברוכות הבאות</span>
       <h1>שיבוץ חניכות<br>למדורים</h1>
@@ -410,32 +397,10 @@ const initSplash = () => {
     vibe(8);
   }));
 
-  /* פרלקסה של התמונה + מחט המצפן עוקבת אחרי האצבע/העכבר */
-  const compass = document.getElementById('compass');
-  const needle = document.getElementById('needle');
-  let angle = 0;
+  /* פרלקסה: התמונה והלוגו זזים קצת עם האצבע או העכבר */
   splash.addEventListener('pointermove', (e) => {
     splash.style.setProperty('--px', ((e.clientX / window.innerWidth - 0.5) * 2).toFixed(3));
     splash.style.setProperty('--py', ((e.clientY / window.innerHeight - 0.5) * 2).toFixed(3));
-    const r = compass.getBoundingClientRect();
-    angle = (Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180) / Math.PI;
-    needle.classList.remove('idle', 'spin');
-    needle.style.transform = `rotate(${angle}deg)`;
-  });
-  compass.addEventListener('click', () => {
-    needle.classList.remove('idle');
-    needle.classList.add('spin');
-    angle += 720 + Math.random() * 180;
-    needle.style.transform = `rotate(${angle}deg)`;
-    vibe(15);
-    setTimeout(() => {
-      needle.classList.remove('spin');
-      needle.style.transition = 'none';
-      angle %= 360;
-      needle.style.transform = `rotate(${angle}deg)`;
-      void needle.getBoundingClientRect();
-      needle.style.transition = '';
-    }, 1050);
   });
 
   /* החלקה לכניסה (גם לחיצה רגילה או מקלדת עובדות) */
@@ -765,6 +730,7 @@ const render = (keepScroll = false) => {
   const scrollY = window.scrollY;
   document.getElementById('title').textContent = STEPS[state.step].title;
   document.getElementById('who').innerHTML = `${icon('user')} ${state.me ? cname(state.me) : 'בחרי מפקדת'}`;
+  document.querySelector('.app-header').style.setProperty('--p', `${((state.step + 1) / STEPS.length) * 100}%`);
   renderTabs();
   const view = document.getElementById('view');
   view.classList.toggle('enter', !keepScroll);
