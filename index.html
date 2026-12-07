@@ -2,21 +2,26 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#5a5c30">
   <title>שיבוץ חניכות למדורים</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Secular+One&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="app-header">
-    <span class="app-label">שיבוץ למדורים</span>
+    <div class="hdr-row">
+      <span class="app-label">מערכת שיבוץ למדורים</span>
+      <button id="who" class="who-chip" data-action="goTo" data-step="0"></button>
+    </div>
     <h1 id="title"></h1>
   </header>
   <main id="view"></main>
   <nav id="tabs" class="tabs"></nav>
   <div id="toast" class="toast" role="status"></div>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
   <section id="splash" class="splash"></section>
   <script src="app.js"></script>
 </body>
