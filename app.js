@@ -344,48 +344,151 @@ const importData = (text) => {
 /* =========================================================
    מסך פתיחה - מכ"ם
    ========================================================= */
-const SPLASH_RADAR = `
-  <svg class="radar" viewBox="0 0 300 300" aria-hidden="true">
-    <defs>
-      <linearGradient id="swp" gradientUnits="userSpaceOnUse" x1="150" y1="10" x2="257" y2="60">
-        <stop offset="0" stop-color="#2b8f98" stop-opacity="0"/><stop offset="1" stop-color="#2b8f98" stop-opacity=".6"/>
-      </linearGradient>
-    </defs>
-    <circle class="rg" cx="150" cy="150" r="140"/><circle class="rg" cx="150" cy="150" r="105"/>
-    <circle class="rg dash" cx="150" cy="150" r="70"/><circle class="rg" cx="150" cy="150" r="35"/>
-    <path class="rg" d="M150 6v288M6 150h288"/>
-    <path class="rg dash" d="M48 48l204 204M252 48 48 252"/>
-    <g class="sweep"><path d="M150 150 L150 10 A140 140 0 0 1 257.2 60 Z" fill="url(#swp)"/><line x1="150" y1="150" x2="257.2" y2="60" stroke="#2b8f98" stroke-width="2.5"/></g>
-    <circle class="blip top" cx="211" cy="77" r="6" style="animation-delay:1.33s"/>
-    <circle class="blip mid" cx="185" cy="211" r="6" style="animation-delay:3.17s"/>
-    <circle class="blip low" cx="51" cy="186" r="6" style="animation-delay:4.83s"/>
-    <circle cx="150" cy="150" r="5" fill="#7c7122"/>
+const STEP_INFO = [
+  { t: 'מילוי ציונים', d: 'כל מפקדת ממלאת ציונים ומדד היכרות על כל חניכה, גם במקביל לאחרות.' },
+  { t: 'שלישונים', d: 'המ"פ מסדרת את החניכות בשלושה שלישים, מהגבוהה לנמוכה.' },
+  { t: 'שיבוץ', d: 'המערכת בוחרת לכל מדור את החניכות שעומדות בתנאי הסף שלו.' },
+];
+
+const COMPASS_SVG = `
+  <svg viewBox="0 0 80 80" aria-hidden="true">
+    <circle class="cp-ring" cx="40" cy="40" r="36"/>
+    <path class="cp-tick" d="M40 6v5M40 69v5M6 40h5M69 40h5"/>
+    <text class="cp-n" x="40" y="21">N</text>
+    <g class="needle idle" id="needle">
+      <path d="M40 14 L46 40 L40 36 L34 40Z" fill="#c9705a"/>
+      <path d="M40 66 L46 40 L40 44 L34 40Z" fill="#f5ead9"/>
+    </g>
+    <circle cx="40" cy="40" r="3" fill="#5e4a3c"/>
   </svg>`;
+
+let splashTimer;
 
 const renderSplash = () => {
   const hasData = state.soldiers.length > 0;
   document.getElementById('splash').innerHTML = `
     <div class="sp-photo blur"></div><div class="sp-photo clear"></div><div class="sp-shade"></div>
     <img class="sp-logo" src="logo.png" alt="">
+    <button class="sp-compass" id="compass" aria-label="מצפן">${COMPASS_SVG}</button>
     <div class="splash-inner">
       <span class="eyebrow">ברוכות הבאות</span>
       <h1>שיבוץ חניכות<br>למדורים</h1>
-      <p class="tagline">ממלאים ציונים, מסדרים שלישונים, והמערכת משבצת לפי תנאי הסף של כל מדור</p>
-      <div class="how">
-        <span class="s1"><b>1</b>מילוי ציונים</span>
-        <span class="s2"><b>2</b>שלישונים</span>
-        <span class="s3"><b>3</b>שיבוץ</span>
+      <div class="how">${STEP_INFO.map((s, i) => `<button class="s${i + 1}" data-step="${i}"><b>${i + 1}</b>${s.t}</button>`).join('')}</div>
+      <p class="how-text" id="howText"></p>
+      <div class="slide" id="slide">
+        <div class="slide-fill" id="slideFill"></div>
+        <span class="slide-label" id="slideLabel">${hasData ? 'החליקי כדי להמשיך' : 'החליקי כדי להתחיל'}</span>
+        <button class="slide-handle" id="slideHandle" aria-label="${hasData ? 'המשך מאיפה שעצרתי' : 'כניסה למערכת'}">${icon('next')}</button>
       </div>
-      ${hasData
-        ? `<button class="btn signal block" data-action="resume">${icon('play')} המשך מאיפה שעצרתי</button>
-           <button class="btn block" data-action="enter">התחלה מחדש</button>`
-        : `<button class="btn signal block" data-action="enter">${icon('play')} כניסה למערכת</button>`}
+      ${hasData ? '<button class="btn block" data-action="enter">התחלה מחדש</button>' : ''}
     </div>
     <div class="credit">פותח ע"י סמל נוגה בר-לב</div>`;
 };
 
+const setSplashStep = (i) => {
+  document.querySelectorAll('.how button').forEach((b, k) => b.classList.toggle('active', k === i));
+  const box = document.getElementById('howText');
+  if (!box) return;
+  box.classList.remove('show');
+  void box.offsetWidth;
+  box.textContent = STEP_INFO[i].d;
+  box.classList.add('show');
+};
+
+const initSplash = () => {
+  const splash = document.getElementById('splash');
+  const hasData = state.soldiers.length > 0;
+
+  /* שלבים: מתחלפים לבד, ולחיצה בוחרת שלב */
+  let cur = 0;
+  setSplashStep(0);
+  splashTimer = setInterval(() => { cur = (cur + 1) % STEP_INFO.length; setSplashStep(cur); }, 3200);
+  splash.querySelectorAll('.how button').forEach((b) => b.addEventListener('click', () => {
+    clearInterval(splashTimer);
+    cur = +b.dataset.step;
+    setSplashStep(cur);
+    vibe(8);
+  }));
+
+  /* פרלקסה של התמונה + מחט המצפן עוקבת אחרי האצבע/העכבר */
+  const compass = document.getElementById('compass');
+  const needle = document.getElementById('needle');
+  let angle = 0;
+  splash.addEventListener('pointermove', (e) => {
+    splash.style.setProperty('--px', ((e.clientX / window.innerWidth - 0.5) * 2).toFixed(3));
+    splash.style.setProperty('--py', ((e.clientY / window.innerHeight - 0.5) * 2).toFixed(3));
+    const r = compass.getBoundingClientRect();
+    angle = (Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180) / Math.PI;
+    needle.classList.remove('idle', 'spin');
+    needle.style.transform = `rotate(${angle}deg)`;
+  });
+  compass.addEventListener('click', () => {
+    needle.classList.remove('idle');
+    needle.classList.add('spin');
+    angle += 720 + Math.random() * 180;
+    needle.style.transform = `rotate(${angle}deg)`;
+    vibe(15);
+    setTimeout(() => {
+      needle.classList.remove('spin');
+      needle.style.transition = 'none';
+      angle %= 360;
+      needle.style.transform = `rotate(${angle}deg)`;
+      void needle.getBoundingClientRect();
+      needle.style.transition = '';
+    }, 1050);
+  });
+
+  /* החלקה לכניסה (גם לחיצה רגילה או מקלדת עובדות) */
+  const slide = document.getElementById('slide');
+  const handle = document.getElementById('slideHandle');
+  const fill = document.getElementById('slideFill');
+  const label = document.getElementById('slideLabel');
+  let startX = 0;
+  let dx = 0;
+  let max = 0;
+  let dragging = false;
+  let moved = false;
+  const go = () => ACTIONS[hasData ? 'resume' : 'enter']();
+
+  handle.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    max = slide.clientWidth - handle.offsetWidth - 8;
+    handle.setPointerCapture(e.pointerId);
+    handle.classList.add('drag');
+  });
+  handle.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    dx = Math.max(0, Math.min(max, startX - e.clientX));
+    if (dx > 5) moved = true;
+    handle.style.transform = `translateX(${-dx}px)`;
+    fill.style.width = `${dx + handle.offsetWidth + 8}px`;
+    label.style.opacity = String(1 - dx / max);
+  });
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    handle.classList.remove('drag');
+    if (moved && dx > max * 0.8) {
+      vibe(25);
+      go();
+    } else {
+      handle.style.transform = '';
+      fill.style.width = '0';
+      label.style.opacity = '1';
+    }
+    dx = 0;
+    setTimeout(() => { moved = false; }, 60);
+  };
+  handle.addEventListener('pointerup', endDrag);
+  handle.addEventListener('pointercancel', endDrag);
+  handle.addEventListener('click', () => { if (!moved) go(); });
+};
+
 const closeSplash = () => {
   splashOpen = false;
+  clearInterval(splashTimer);
   const el = document.getElementById('splash');
   el.classList.add('out');
   setTimeout(() => { el.hidden = true; }, 450);
@@ -864,4 +967,5 @@ document.addEventListener('keydown', (e) => {
 });
 
 renderSplash();
+initSplash();
 render();
