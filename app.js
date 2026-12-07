@@ -11,11 +11,11 @@ const CRITERIA = [
 
 const DEPARTMENTS = [
   'צפ"ה', 'רקטי', 'חק"א', 'נט"ר', 'תותחן', 'ניהו"ש', 'איכון',
-  'רועם', 'הפעל"ש צאלים', 'הפעל"ש שבטה', 'מורן', 'רוכש', 'מיתר',
+  'רועם', 'הפעל"ש צאלים', 'הפעל"ש שבטה', 'מורן', 'רוכש', 'מיתר', 'fp',
 ];
 
 const N = null;
-const THRESHOLDS = [
+const BASE_THRESHOLDS = [
   [5, 2, 2, 1, 2, 5, 2, 5, 5, 5, 5, 5, 4],
   [2, 3, 5, 5, 4, 3, 2, 5, 5, 4, 5, 5, 4],
   [5, 4, 5, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5],
@@ -33,9 +33,16 @@ const THRESHOLDS = [
   [1, 5, N, 5, 5, 5, 4, 5, 5, 5, 5, 5, 3],
 ];
 
+/* עמודת מדור fp - לפי סדר הקריטריונים למעלה */
+const FP_THRESHOLDS = [4, 5, 5, 5, 5, 5, 3, 4, 4, 5, 5, 3, 4, 5, 5];
+const THRESHOLDS = BASE_THRESHOLDS.map((row, i) => [...row, FP_THRESHOLDS[i]]);
+
+const FAM_LABELS = ['מכירה בקושי', 'מכירה מעט', 'מכירה סביר', 'מכירה טוב', 'מכירה היטב'];
+const DEFAULT_FAM = 3; // משקל למילוי ישן שאין בו מדד היכרות
+
 const STEPS = [
   { title: 'הגדרות', icon: 'users' },
-  { title: 'ציונים', icon: 'pen' },
+  { title: 'מילוי ציונים', icon: 'pen' },
   { title: 'סיכום', icon: 'table' },
   { title: 'שלישונים', icon: 'layers' },
   { title: 'כללים', icon: 'sliders' },
@@ -46,13 +53,15 @@ const TIERS = [
   { key: 'mid', name: 'שליש אמצעי' },
   { key: 'low', name: 'שליש תחתון' },
 ];
-const STORAGE_KEY = 'placementApp.v2';
+const STORAGE_KEY = 'placementApp.v3';
+const OLD_STORAGE_KEY = 'placementApp.v2';
 
 /* =========================================================
    אייקונים (SVG) - בלי אימוג'ים
    ========================================================= */
 const ICON_PATHS = {
   users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   table: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
   layers: '<path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>',
@@ -67,24 +76,39 @@ const ICON_PATHS = {
   star: '<path d="m12 2 3 7 7 .6-5.3 4.7L18.2 22 12 18l-6.2 4 1.5-7.7L2 9.6 9 9Z"/>',
   alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
   next: '<path d="m15 18-6-6 6-6"/>',
   prev: '<path d="m9 18 6-6-6-6"/>',
   play: '<path d="M5 3 19 12 5 21Z"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   trash: '<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>',
 };
 
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
 
+/* דרגות (שברונים) - מייצגות את מדד ההיכרות */
+const chevrons = (n) =>
+  `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<path d="M5 ${(21 - i * 3.6).toFixed(1)}l7-5 7 5"/>`).join('')}</svg>`;
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+const vibe = (ms = 10) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* ignore */ } };
+
 /* =========================================================
    ניהול מצב (state) ושמירה
    מדור = { id, name, col }  (col = עמודה בטבלת תנאי הסף, null = מדור חדש בלי תנאי סף)
+   חניכה = { uid, name, ratings: { [מזהה מפקדת]: { fam, scores, at } } }
    ========================================================= */
 const defaultDepts = () => DEPARTMENTS.map((name, i) => ({ id: i, name, col: i }));
 
 const defaultState = () => ({
   step: 0,
-  current: 0,
+  current: null,        // null = רשימת החניכות, מספר = טופס מילוי
+  me: null,             // מזהה המפקדת שממלאת במכשיר הזה
+  commanders: {},       // מזהה -> שם
   soldiers: [],
   thirds: { top: [], mid: [], low: [] },
   depts: defaultDepts(),
@@ -93,10 +117,28 @@ const defaultState = () => ({
   approved: false,
 });
 
+/* מעבר ממבנה ישן (גרסה 2): הציונים הקיימים עוברים למפקדת אחת */
+const migrateV2 = (old) => {
+  const cid = uid();
+  const soldiers = (old.soldiers || []).map((s) => ({
+    uid: uid(),
+    name: s.name || '',
+    ratings: Object.keys(s.scores || {}).length ? { [cid]: { fam: 0, scores: s.scores, at: Date.now() } } : {},
+  }));
+  const depts = old.depts || defaultDepts();
+  const fpCol = DEPARTMENTS.length - 1;
+  if (!depts.some((d) => d.col === fpCol)) {
+    depts.push({ id: Math.max(-1, ...depts.map((d) => d.id)) + 1, name: 'fp', col: fpCol });
+  }
+  return { ...defaultState(), ...old, soldiers, commanders: { [cid]: 'מפקדת 1' }, me: soldiers.length ? cid : null, depts, current: null };
+};
+
 const loadState = () => {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return saved ? { ...defaultState(), ...saved } : defaultState();
+    if (saved) return { ...defaultState(), ...saved };
+    const old = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY));
+    return old ? migrateV2(old) : defaultState();
   } catch (e) {
     return defaultState();
   }
@@ -113,21 +155,49 @@ const toast = (msg) => {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
 };
 
 /* =========================================================
-   עזרים: שמות, ממוצעים, שלישונים
+   עזרים: שמות, ציונים משוקללים, שלישונים
    ========================================================= */
-const nameOf = (id) => state.soldiers[id].name || `חניכה ${id + 1}`;
+const nameOf = (id) => esc(state.soldiers[id].name || `חניכה ${id + 1}`);
+const cname = (cid) => esc(state.commanders[cid] || 'מפקדת');
 
 const average = (nums) => nums.reduce((a, b) => a + b, 0) / (nums.length || 1);
 
-const scoreOf = (id, c) => state.soldiers[id].scores[c] || 0;
+/* המילוי של המפקדת שמחוברת עכשיו */
+const mine = (id) => state.soldiers[id].ratings[state.me] || { fam: 0, scores: {} };
+const ensureMine = (id) => {
+  const ratings = state.soldiers[id].ratings;
+  if (!ratings[state.me]) ratings[state.me] = { fam: 0, scores: {}, at: 0 };
+  return ratings[state.me];
+};
+const myRated = (id) => Object.keys(mine(id).scores).length;
+const myAverage = (id) => average(Object.values(mine(id).scores));
+
+/* מי מילאה על החניכה */
+const hasContent = (r) => r && (r.fam || Object.keys(r.scores || {}).length);
+const raterList = (id) => Object.entries(state.soldiers[id].ratings).filter(([, r]) => hasContent(r));
+
+/* ציון משותף: ממוצע משוקלל של המפקדות לפי מדד ההיכרות שלהן */
+const scoreOf = (id, c) => {
+  let sum = 0;
+  let weight = 0;
+  Object.values(state.soldiers[id].ratings).forEach((r) => {
+    const v = r.scores && r.scores[c];
+    if (v) {
+      const w = r.fam || DEFAULT_FAM;
+      sum += v * w;
+      weight += w;
+    }
+  });
+  return weight ? Math.round((sum / weight) * 100) / 100 : 0;
+};
 
 const soldierAverage = (id) => average(CRITERIA.map((_, c) => scoreOf(id, c)));
 
-const ratedCount = (id) => CRITERIA.filter((_, c) => scoreOf(id, c)).length;
+const fmt = (v) => (v ? (Number.isInteger(v) ? String(v) : v.toFixed(1)) : '–');
 
 const thirdOf = (id) => TIERS.map((t) => t.key).find((k) => state.thirds[k].includes(id));
 
@@ -204,57 +274,109 @@ const runPlacement = () => {
 };
 
 /* =========================================================
-   מסך פתיחה
+   שיתוף בין מפקדות: ייצוא וייבוא קובץ, עם מיזוג
    ========================================================= */
-const SPLASH_RINGS = `
-  <svg class="rings" viewBox="0 0 400 400" aria-hidden="true">
-    <circle cx="200" cy="200" r="70"/><circle cx="200" cy="200" r="110"/>
-    <circle class="dash" cx="200" cy="200" r="150"/><circle cx="200" cy="200" r="190"/>
-    <g class="spin"><circle cx="200" cy="50" r="7" fill="#a97c24"/><circle cx="330" cy="275" r="5" fill="#3f7c6d"/><circle cx="85" cy="300" r="6" fill="#76679a"/></g>
-    <g class="spin rev"><circle cx="200" cy="10" r="5" fill="#76679a"/><circle cx="35" cy="240" r="7" fill="#3d6f8e"/><circle cx="360" cy="150" r="4" fill="#a97c24"/></g>
-  </svg>`;
+const exportFile = async () => {
+  if (!state.soldiers.length) return toast('אין עדיין רשימת חניכות לייצוא');
+  const who = (state.commanders[state.me] || 'ציונים').replace(/\s+/g, '-');
+  const payload = JSON.stringify({ kind: 'placement-ratings', v: 3, commanders: state.commanders, soldiers: state.soldiers });
+  const file = new File([payload], `שיבוץ-${who}.json`, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'ציוני חניכות' });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  toast('הקובץ נשמר במכשיר');
+};
 
-const splashPath = (d, color, delay) => `
-  <path class="route" d="${d}" stroke="${color}"/>
-  <circle class="traveler" r="6" fill="${color}" opacity="0">
-    <animateMotion path="${d}" dur="3s" begin="${delay}s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;0.65;1" calcMode="linear"/>
-    <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.1;0.6;0.7;1" dur="3s" begin="${delay}s" repeatCount="indefinite"/>
-  </circle>`;
+const importData = (text) => {
+  let data;
+  try { data = JSON.parse(text); } catch (e) { return toast('הקובץ לא תקין'); }
+  if (!data || data.kind !== 'placement-ratings' || !Array.isArray(data.soldiers)) {
+    return toast('זה לא קובץ של האפליקציה');
+  }
 
-const splashNode = (key, x, y, iconName) => `
-  <g class="node ${key}">
-    <circle cx="${x}" cy="${y}" r="27"/>
-    <g class="node-icon" transform="translate(${x - 12} ${y - 12})">${ICON_PATHS[iconName]}</g>
-  </g>`;
+  const myName = state.me ? state.commanders[state.me] : null;
+  const sameList = state.soldiers.some((l) => data.soldiers.some((s) => s.uid === l.uid));
+  let updated = 0;
 
-const SPLASH_FLOW = `
-  <svg class="flow" viewBox="0 0 260 260" aria-hidden="true">
-    ${splashPath('M130 140 Q164 84 130 24', '#a97c24', 0.8)}
-    ${splashPath('M130 140 Q164 200 232 198', '#3f7c6d', 1.8)}
-    ${splashPath('M130 140 Q60 132 28 198', '#76679a', 2.8)}
-    <g class="core">
-      <circle class="halo" cx="130" cy="140" r="36"/>
-      <circle class="disc" cx="130" cy="140" r="36"/>
-      <circle class="person" cx="130" cy="130" r="9"/>
-      <path class="person" d="M113 159a17 17 0 0 1 34 0"/>
-    </g>
-    ${splashNode('top', 130, 24, 'star')}
-    ${splashNode('mid', 232, 198, 'flag')}
-    ${splashNode('low', 28, 198, 'shield')}
+  if (!state.soldiers.length || !sameList) {
+    if (state.soldiers.length && !confirm('הקובץ שייך לרשימת חניכות אחרת. להחליף את הרשימה הקיימת ואת כל הציונים במכשיר?')) return;
+    state.soldiers = data.soldiers;
+    state.thirds = { top: [], mid: [], low: [] };
+    state.current = null;
+    state.commanders = { ...(data.commanders || {}) };
+    if (state.me && myName) state.commanders[state.me] = myName;
+    updated = state.soldiers.reduce((n, s) => n + Object.values(s.ratings || {}).filter(hasContent).length, 0);
+  } else {
+    data.soldiers.forEach((inc) => {
+      const local = state.soldiers.find((l) => l.uid === inc.uid);
+      if (!local) { state.soldiers.push(inc); return; }
+      if (!local.name && inc.name) local.name = inc.name;
+      Object.entries(inc.ratings || {}).forEach(([cid, r]) => {
+        if (cid === state.me && (local.ratings[cid]?.at || 0) >= (r.at || 0)) return;
+        const mineNow = local.ratings[cid];
+        if (!mineNow || (r.at || 0) > (mineNow.at || 0)) { local.ratings[cid] = r; updated += 1; }
+      });
+    });
+    Object.entries(data.commanders || {}).forEach(([cid, name]) => {
+      if (!state.commanders[cid] || cid !== state.me) state.commanders[cid] = name;
+    });
+  }
+
+  invalidateResults();
+  saveState();
+  render(true);
+  toast(updated ? `נטענו ${updated} מילויים` : 'אין בקובץ מילויים חדשים');
+};
+
+/* =========================================================
+   מסך פתיחה - מכ"ם
+   ========================================================= */
+const SPLASH_RADAR = `
+  <svg class="radar" viewBox="0 0 300 300" aria-hidden="true">
+    <defs>
+      <linearGradient id="swp" gradientUnits="userSpaceOnUse" x1="150" y1="10" x2="257" y2="60">
+        <stop offset="0" stop-color="#2b8f98" stop-opacity="0"/><stop offset="1" stop-color="#2b8f98" stop-opacity=".6"/>
+      </linearGradient>
+    </defs>
+    <circle class="rg" cx="150" cy="150" r="140"/><circle class="rg" cx="150" cy="150" r="105"/>
+    <circle class="rg dash" cx="150" cy="150" r="70"/><circle class="rg" cx="150" cy="150" r="35"/>
+    <path class="rg" d="M150 6v288M6 150h288"/>
+    <path class="rg dash" d="M48 48l204 204M252 48 48 252"/>
+    <g class="sweep"><path d="M150 150 L150 10 A140 140 0 0 1 257.2 60 Z" fill="url(#swp)"/><line x1="150" y1="150" x2="257.2" y2="60" stroke="#2b8f98" stroke-width="2.5"/></g>
+    <circle class="blip top" cx="211" cy="77" r="6" style="animation-delay:1.33s"/>
+    <circle class="blip mid" cx="185" cy="211" r="6" style="animation-delay:3.17s"/>
+    <circle class="blip low" cx="51" cy="186" r="6" style="animation-delay:4.83s"/>
+    <circle cx="150" cy="150" r="5" fill="#7c7122"/>
   </svg>`;
 
 const renderSplash = () => {
   const hasData = state.soldiers.length > 0;
   document.getElementById('splash').innerHTML = `
-    <i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i>
-    <i class="fl f1"></i><i class="fl f2"></i><i class="fl f3"></i><i class="fl f4"></i><i class="fl f5"></i><i class="fl f6"></i>
     <div class="splash-inner">
-      <div class="hero">${SPLASH_RINGS}${SPLASH_FLOW}</div>
       <h1>שיבוץ חניכות<br>למדורים</h1>
+      <p class="tagline">ממלאים ציונים, מסדרים שלישונים, והמערכת משבצת לפי תנאי הסף של כל מדור</p>
+      <div class="how">
+        <span class="s1"><b>1</b>מילוי ציונים</span>
+        <span class="s2"><b>2</b>שלישונים</span>
+        <span class="s3"><b>3</b>שיבוץ</span>
+      </div>
       ${hasData
         ? `<button class="btn signal block" data-action="resume">${icon('play')} המשך מאיפה שעצרתי</button>
            <button class="btn block" data-action="enter">התחלה מחדש</button>`
-        : `<button class="btn signal block" data-action="enter">${icon('play')} בואי נתחיל</button>`}
+        : `<button class="btn signal block" data-action="enter">${icon('play')} כניסה למערכת</button>`}
     </div>`;
 };
 
@@ -268,12 +390,44 @@ const closeSplash = () => {
 /* =========================================================
    תבניות תצוגה לכל שלב
    ========================================================= */
-const viewSetup = () => `
-  <div class="card">
-    <h2>${icon('users')} כמה חניכות בקורס?</h2>
-    <p class="muted">אחרי ההגדרה תזיני שם וציונים לכל חניכה, אחת אחת.</p>
-    <input type="number" id="count" min="3" max="80" value="${state.soldiers.length || ''}" placeholder="לדוגמה: 24">
-    <button class="btn signal block" data-action="start">${icon('play')} התחלת הזנה</button>
+const viewSetup = () => {
+  const others = Object.entries(state.commanders).filter(([cid]) => cid !== state.me);
+  const hasList = state.soldiers.length > 0;
+  return `
+  <div class="card rv">
+    <h2>${icon('user')} מי ממלאת?</h2>
+    <p class="muted">כל מפקדת ממלאת בשם שלה, והציונים נשמרים לפי השם. כך אפשר למלא על אותה חניכה בכמה מפקדות.</p>
+    <input type="text" id="meName" value="${state.me ? esc(state.commanders[state.me]) : ''}" placeholder="שם המפקדת">
+    <button class="btn signal block" data-action="saveMe">${icon('check')} ${state.me ? 'עדכון שם' : 'כניסה'}</button>
+    ${others.length ? `<p class="muted tight">מפקדות נוספות במכשיר הזה, להחלפה:</p>
+      <div class="chips">${others.map(([cid, n]) => `<button class="mk pick-me" data-action="switchMe" data-c="${cid}">${esc(n)}</button>`).join('')}</div>` : ''}
+  </div>
+
+  <div class="card rv">
+    <h2>${icon('users')} ${hasList ? `רשימת חניכות (${state.soldiers.length})` : 'רשימת החניכות'}</h2>
+    <p class="muted">${hasList
+      ? 'יצירת רשימה חדשה מוחקת את כל הציונים והשלישונים הקיימים.'
+      : 'מדביקות שמות, שם בכל שורה, או מזינות רק כמה חניכות יש. מפקדת שקיבלה קובץ מהמפקדת שיצרה את הרשימה לא יוצרת כאן כלום, רק מייבאת את הקובץ למטה.'}</p>
+    <textarea id="names" rows="4" placeholder="שם בכל שורה"></textarea>
+    <input type="number" id="count" min="3" max="80" placeholder="או: מספר חניכות, לדוגמה 24">
+    <button class="btn signal block" data-action="start">${icon('play')} ${hasList ? 'יצירת רשימה חדשה' : 'יצירת הרשימה'}</button>
+  </div>
+
+  <div class="card rv">
+    <h2>${icon('download')} מילוי במקביל עם מפקדות אחרות</h2>
+    <p class="muted">כל מפקדת ממלאת במכשיר שלה. בסוף שולחות זו לזו את הקובץ (בווטסאפ, למשל) ומייבאות. הייבוא ממזג את המילויים ולא דורס מילויים של אחרות. כשכמה מפקדות מילאו על אותה חניכה, הציון הסופי הוא ממוצע משוקלל לפי מדד ההיכרות של כל אחת.</p>
+    <div class="row">
+      <button class="btn signal" data-action="exportFile">${icon('download')} ייצוא המילוי</button>
+      <button class="btn" data-action="importPick">${icon('upload')} ייבוא קובץ</button>
+    </div>
+  </div>`;
+};
+
+const needSetup = () => `
+  <div class="card rv">
+    <h2>${icon('alert')} צריך להגדיר לפני שממלאים</h2>
+    <p class="muted">${!state.me ? 'בחרי מי ממלאת.' : ''} ${!state.soldiers.length ? 'צרי רשימת חניכות או ייבאי קובץ.' : ''}</p>
+    <button class="btn signal block" data-action="goTo" data-step="0">${icon('users')} להגדרות</button>
   </div>`;
 
 const scaleButtons = (value, c) =>
@@ -281,20 +435,71 @@ const scaleButtons = (value, c) =>
     .map((n) => `<button class="${value === n ? 'on' : ''}" data-action="score" data-c="${c}" data-v="${n}" aria-label="ציון ${n}">${n}</button>`)
     .join('');
 
-const meterBar = () =>
-  `<div class="meter">${state.soldiers.map((_, i) => `<span class="${i <= state.current ? 'on' : ''}"></span>`).join('')}</div>`;
+const famButtons = (value) =>
+  [1, 2, 3, 4, 5]
+    .map((n) => `<button class="${value === n ? 'on' : ''}" data-action="fam" data-v="${n}" aria-label="היכרות ${n}">${chevrons(n)}<span>${n}</span></button>`)
+    .join('');
 
-const viewScores = () => {
-  if (!state.soldiers.length) return viewSetup();
-  const s = state.soldiers[state.current];
-  const last = state.current === state.soldiers.length - 1;
+const formMeter = () =>
+  `<div class="meter">${state.soldiers.map((_, i) => `<span class="${i < state.current ? 'on' : i === state.current ? 'cur' : ''}"></span>`).join('')}</div>`;
+
+const rosterMeter = () =>
+  `<div class="meter">${state.soldiers.map((_, i) => `<span class="${myRated(i) === CRITERIA.length && mine(i).fam ? 'on' : myRated(i) || mine(i).fam ? 'cur' : ''}"></span>`).join('')}</div>`;
+
+const rosterRow = (id) => {
+  const r = mine(id);
+  const done = myRated(id) === CRITERIA.length && r.fam;
+  const started = myRated(id) > 0 || r.fam;
+  const others = raterList(id).filter(([cid]) => cid !== state.me);
   return `
-    <div class="card">
-      <h2>חניכה ${state.current + 1} מתוך ${state.soldiers.length}</h2>
-      ${meterBar()}
-      <input type="text" id="name" value="${s.name}" placeholder="שם החניכה">
-      <div class="live"><span>דורגו <b>${ratedCount(state.current)}</b> מתוך ${CRITERIA.length}</span><span>ממוצע <b>${soldierAverage(state.current).toFixed(2)}</b></span></div>
-      ${CRITERIA.map((c, i) => `<div class="crit"><b>${c}</b><div class="scale">${scaleButtons(s.scores[i], i)}</div></div>`).join('')}
+    <button class="soldier ${done ? 'done' : started ? 'part' : ''}" data-action="open" data-id="${id}">
+      <span class="state">${done ? icon('check') : `<b>${id + 1}</b>`}</span>
+      <span class="sd-main">
+        <span class="sd-name">${nameOf(id)}</span>
+        <span class="sd-sub">${started ? `מילאת ${myRated(id)} מתוך ${CRITERIA.length}${r.fam ? '' : ', חסר מדד היכרות'}` : 'עוד לא מילאת'}</span>
+      </span>
+      <span class="chips">${others.map(([cid, o]) => `<span class="mk"><b>${o.fam || '–'}</b>${cname(cid)}</span>`).join('')}</span>
+    </button>`;
+};
+
+const viewRoster = () => {
+  const doneCount = state.soldiers.filter((_, i) => myRated(i) === CRITERIA.length && mine(i).fam).length;
+  return `
+    <div class="card rv">
+      <h2>${icon('list')} ${esc(state.commanders[state.me])}, מילוי על חניכות</h2>
+      <p class="muted">בחרי חניכה כדי למלא. אפשר למלא בכל סדר, וגם על חניכה שמפקדת אחרת כבר מילאה עליה. המספר ליד שם מפקדת הוא מדד ההיכרות שלה.</p>
+      ${rosterMeter()}
+      <div class="live"><span>הושלמו <b>${doneCount}</b> מתוך ${state.soldiers.length}</span></div>
+    </div>
+    <div class="roster">${state.soldiers.map((_, i) => rosterRow(i)).join('')}</div>
+    <button class="btn signal block" data-action="goTo" data-step="2">${icon('table')} לסיכום ${icon('next')}</button>`;
+};
+
+const viewForm = () => {
+  const id = state.current;
+  const s = state.soldiers[id];
+  const r = mine(id);
+  const last = id === state.soldiers.length - 1;
+  const others = raterList(id).filter(([cid]) => cid !== state.me);
+  return `
+    <button class="btn ghost" data-action="backRoster">${icon('list')} חזרה לרשימה</button>
+    <div class="card rv">
+      <h2>חניכה ${id + 1} מתוך ${state.soldiers.length}</h2>
+      ${formMeter()}
+      <input type="text" id="name" value="${esc(s.name)}" placeholder="שם החניכה">
+      ${others.length ? `<div class="chips tight">${others.map(([cid, o]) => `<span class="mk"><b>${o.fam || '–'}</b>${cname(cid)} כבר מילאה</span>`).join('')}</div>` : ''}
+    </div>
+
+    <div class="card rv fam">
+      <h3>מדד היכרות</h3>
+      <p class="muted">כמה את מכירה את החניכה הזו? ככל שההיכרות גבוהה יותר, הציונים שלך שוקלים יותר בחישוב.</p>
+      <div class="fam-scale">${famButtons(r.fam)}</div>
+      <div class="fam-label ${r.fam ? '' : 'none'}">${r.fam ? FAM_LABELS[r.fam - 1] : 'עוד לא נבחר מדד'}</div>
+    </div>
+
+    <div class="card rv">
+      <div class="live"><span>דורגו <b>${myRated(id)}</b> מתוך ${CRITERIA.length}</span><span>הממוצע שלך <b>${myRated(id) ? myAverage(id).toFixed(2) : '–'}</b></span></div>
+      ${CRITERIA.map((c, i) => `<div class="crit"><b>${c}</b><div class="scale">${scaleButtons(r.scores[i], i)}</div></div>`).join('')}
       <div class="row">
         <button class="btn" data-action="prevSoldier">${icon('prev')} קודמת</button>
         <button class="btn signal" data-action="nextSoldier">${last ? `לסיכום ${icon('check')}` : `הבאה ${icon('next')}`}</button>
@@ -302,18 +507,39 @@ const viewScores = () => {
     </div>`;
 };
 
-const viewSummary = () => `
-  <div class="card">
-    <h2>${icon('table')} כל הציונים במקום אחד</h2>
+const viewScores = () => {
+  if (!state.me || !state.soldiers.length) return needSetup();
+  return state.current === null || !state.soldiers[state.current] ? viewRoster() : viewForm();
+};
+
+const commanderCoverage = () =>
+  Object.entries(state.commanders)
+    .map(([cid, name]) => ({ cid, name, count: state.soldiers.filter((s) => hasContent(s.ratings[cid])).length }))
+    .filter((c) => c.count > 0);
+
+const viewSummary = () => {
+  if (!state.soldiers.length) return needSetup();
+  const cover = commanderCoverage();
+  const empty = state.soldiers.map((_, i) => i).filter((i) => !raterList(i).length);
+  return `
+  <div class="card rv">
+    <h2>${icon('users')} מי מילאה</h2>
+    <div class="chips">${cover.map((c) => `<span class="mk"><b>${c.count}</b>${esc(c.name)}</span>`).join('') || '<span class="muted">עוד אין מילויים</span>'}</div>
+    ${empty.length ? `<div class="warn">${icon('alert')} אין עדיין מילוי על ${empty.length} חניכות</div>` : ''}
+  </div>
+  <div class="card rv">
+    <h2>${icon('table')} הציונים המשותפים</h2>
+    <p class="muted">ממוצע משוקלל לפי מדד ההיכרות של כל מפקדת.</p>
     <div class="table-wrap"><table>
-      <tr><th>שם</th>${CRITERIA.map((c) => `<th>${c}</th>`).join('')}<th>ממוצע</th></tr>
+      <tr><th>שם</th><th>מילאו</th>${CRITERIA.map((c) => `<th>${c}</th>`).join('')}<th>ממוצע</th></tr>
       ${state.soldiers.map((s, id) => `
-        <tr><td><b>${nameOf(id)}</b></td>
-        ${CRITERIA.map((_, c) => `<td>${s.scores[c] || '–'}</td>`).join('')}
+        <tr><td><b>${nameOf(id)}</b></td><td>${raterList(id).length}</td>
+        ${CRITERIA.map((_, c) => `<td>${fmt(scoreOf(id, c))}</td>`).join('')}
         <td><b>${soldierAverage(id).toFixed(2)}</b></td></tr>`).join('')}
     </table></div>
     <button class="btn signal block" data-action="goTo" data-step="3">שלב הבא: שלישונים ${icon('next')}</button>
   </div>`;
+};
 
 const poolSlot = (id) => `
   <div class="slot">
@@ -337,9 +563,10 @@ const tierBlock = ({ key, name }) => `
   </div>`;
 
 const viewThirds = () => {
+  if (!state.soldiers.length) return needSetup();
   const pool = unplacedIds();
   return `
-    <div class="card">
+    <div class="card rv">
       <h2>${icon('layers')} השלישונים של המ"פ</h2>
       <p class="muted">שבצי כל חניכה בשליש, וסדרי אותן מהגבוהה לנמוכה. הראשונה בשליש העליון היא המצטיינת.</p>
       <b>ממתינות לשיבוץ (${pool.length})</b>
@@ -359,10 +586,10 @@ const ruleCell = (d, { key, name }) => `
   </div>`;
 
 const deptCard = (dept) => `
-  <div class="card">
+  <div class="card rv">
     <div class="dept-head">
-      <h3>${dept.name}</h3>
-      <button class="icon-btn del" data-action="delDept" data-d="${dept.id}" aria-label="מחיקת המדור ${dept.name}">${icon('trash')}</button>
+      <h3>${esc(dept.name)}</h3>
+      <button class="icon-btn del" data-action="delDept" data-d="${dept.id}" aria-label="מחיקת המדור ${esc(dept.name)}">${icon('trash')}</button>
     </div>
     <div class="rule-grid">${TIERS.map((t) => ruleCell(dept.id, t)).join('')}</div>
   </div>`;
@@ -371,7 +598,7 @@ const viewRules = () => {
   const total = requestedTotal();
   const have = state.soldiers.length;
   return `
-  <div class="card">
+  <div class="card rv">
     <h2>${icon('sliders')} כמה חניכות מכל שליש בכל מדור</h2>
     <p class="muted">אפשר להוסיף מדור חדש או למחוק מדור שלא צריך. אפשר לחזור ולשנות בכל רגע, ואז לשבץ מחדש.</p>
     <div class="add-dept">
@@ -389,25 +616,25 @@ const chipFor = ({ id, third, fit }) => `<span class="chip ${third}">${nameOf(id
 const resultCard = (dept) => {
   const { picked, missing } = state.results[dept.id] || { picked: [], missing: 0 };
   return `
-    <div class="card"><h3>${dept.name}</h3>
+    <div class="card rv"><h3>${esc(dept.name)}</h3>
       ${picked.map(chipFor).join('') || '<span class="muted">לא הוגדרו חניכות למדור</span>'}
       ${missing ? `<div class="warn">${icon('alert')} חסרות ${missing} חניכות שעומדות בתנאי הסף</div>` : ''}
     </div>`;
 };
 
 const viewResults = () => {
-  if (!state.results) return `<div class="card"><p class="muted">עוד לא בוצע שיבוץ.</p><button class="btn signal block" data-action="goRules">${icon('sliders')} לכללים</button></div>`;
+  if (!state.results) return `<div class="card rv"><p class="muted">עוד לא בוצע שיבוץ.</p><button class="btn signal block" data-action="goRules">${icon('sliders')} לכללים</button></div>`;
   const assigned = new Set(Object.values(state.results).flatMap((r) => r.picked.map((p) => p.id)));
   const free = state.soldiers.map((_, i) => i).filter((i) => !assigned.has(i));
   return `
-    <div class="card">
+    <div class="card rv">
       <h2>${icon('flag')} החלוקה למדורים</h2>
       ${state.approved
-        ? `<div class="stamp">${icon('shield')} אושר על ידי המ"פ</div>`
+        ? `<div class="stamp-big">${icon('shield')} אושר על ידי המ"פ</div>`
         : '<p class="muted">בדקי את החלוקה. אם משהו לא מתאים, ערכי את הכללים ושבצי שוב.</p>'}
     </div>
     ${state.depts.map(resultCard).join('')}
-    <div class="card"><h3>ללא שיבוץ</h3>${free.map((i) => `<span class="chip">${nameOf(i)}</span>`).join('') || 'אין'}</div>
+    <div class="card rv"><h3>ללא שיבוץ</h3>${free.map((i) => `<span class="chip">${nameOf(i)}</span>`).join('') || 'אין'}</div>
     <div class="no-print">
       ${state.approved
         ? `<button class="btn signal block" data-action="pdf">${icon('download')} ייצוא ל-PDF</button>`
@@ -430,8 +657,11 @@ const renderTabs = () => {
 const render = (keepScroll = false) => {
   const scrollY = window.scrollY;
   document.getElementById('title').textContent = STEPS[state.step].title;
+  document.getElementById('who').innerHTML = `${icon('user')} ${state.me ? cname(state.me) : 'בחרי מפקדת'}`;
   renderTabs();
-  document.getElementById('view').innerHTML = VIEWS[state.step]();
+  const view = document.getElementById('view');
+  view.classList.toggle('enter', !keepScroll);
+  view.innerHTML = VIEWS[state.step]();
   window.scrollTo(0, keepScroll ? scrollY : 0);
 };
 
@@ -446,29 +676,73 @@ const goToStep = (step) => {
    ========================================================= */
 const saveCurrentName = () => {
   const input = document.getElementById('name');
-  if (input && state.soldiers[state.current]) state.soldiers[state.current].name = input.value.trim();
+  if (input && state.current !== null && state.soldiers[state.current]) state.soldiers[state.current].name = input.value.trim();
+};
+
+const saveMe = () => {
+  const name = document.getElementById('meName').value.trim();
+  if (!name) return toast('כתבי שם מפקדת');
+  if (state.me) {
+    state.commanders[state.me] = name;
+  } else {
+    const cid = uid();
+    state.commanders[cid] = name;
+    state.me = cid;
+  }
+  saveState();
+  render(true);
+  toast(`שלום ${name}`);
+};
+
+const switchMe = (cid) => {
+  state.me = cid;
+  state.current = null;
+  saveState();
+  render(true);
+  toast(`מילוי בשם ${state.commanders[cid]}`);
 };
 
 const startList = () => {
-  const count = parseInt(document.getElementById('count').value, 10);
+  if (!state.me) return toast('קודם כותבים מי ממלאת, למעלה');
+  const lines = document.getElementById('names').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  const count = lines.length || parseInt(document.getElementById('count').value, 10);
   if (!count || count < 3) return alert('נא להזין לפחות 3 חניכות');
   if (state.soldiers.length && !confirm('זה ימחק את הציונים והשלישונים הקיימים. להמשיך?')) return;
-  const { depts, rules } = state;
-  state = { ...defaultState(), depts, rules, soldiers: Array.from({ length: count }, () => ({ name: '', scores: {} })) };
+  const { depts, rules, commanders, me } = state;
+  state = {
+    ...defaultState(), depts, rules, commanders, me,
+    soldiers: Array.from({ length: count }, (_, i) => ({ uid: uid(), name: lines[i] || '', ratings: {} })),
+  };
   goToStep(1);
 };
 
 const setScore = (criterion, value) => {
   saveCurrentName();
-  state.soldiers[state.current].scores[criterion] = value;
+  const r = ensureMine(state.current);
+  if (r.scores[criterion] === value) delete r.scores[criterion];
+  else r.scores[criterion] = value;
+  r.at = Date.now();
+  invalidateResults();
   saveState();
+  vibe();
+  render(true);
+};
+
+const setFam = (value) => {
+  saveCurrentName();
+  const r = ensureMine(state.current);
+  r.fam = r.fam === value ? 0 : value;
+  r.at = Date.now();
+  invalidateResults();
+  saveState();
+  vibe(14);
   render(true);
 };
 
 const moveSoldier = (delta) => {
   saveCurrentName();
   const next = state.current + delta;
-  if (next >= state.soldiers.length) return goToStep(2);
+  if (next >= state.soldiers.length) { state.current = null; return goToStep(2); }
   state.current = Math.max(0, next);
   saveState();
   render();
@@ -515,6 +789,7 @@ const deleteDept = (id) => {
 const placeAndShow = () => {
   if (!state.depts.length) return toast('אין מדורים לשיבוץ');
   if (unplacedIds().length && !confirm('יש חניכות שלא שובצו בשלישונים. להמשיך בלעדיהן?')) return;
+  if (state.soldiers.some((_, i) => !raterList(i).length) && !confirm('יש חניכות שאף מפקדת לא מילאה עליהן, והן לא יעמדו בתנאי סף. להמשיך?')) return;
   runPlacement();
   goToStep(5);
 };
@@ -522,18 +797,30 @@ const placeAndShow = () => {
 const approvePlacement = () => {
   state.approved = true;
   saveState();
+  vibe([20, 40, 30]);
   render();
-  toast('החלוקה אושרה');
 };
 
 const ACTIONS = {
   enter: () => { closeSplash(); goToStep(0); },
   resume: () => { closeSplash(); render(); },
+  saveMe,
+  switchMe: (el) => switchMe(el.dataset.c),
   start: startList,
-  goTo: (el) => { saveCurrentName(); goToStep(+el.dataset.step); },
+  goTo: (el) => {
+    saveCurrentName();
+    const step = +el.dataset.step;
+    if (step === 1) state.current = null;
+    goToStep(step);
+  },
+  open: (el) => { state.current = +el.dataset.id; saveState(); render(); },
+  backRoster: () => { saveCurrentName(); state.current = null; saveState(); render(); },
   score: (el) => setScore(+el.dataset.c, +el.dataset.v),
+  fam: (el) => setFam(+el.dataset.v),
   prevSoldier: () => moveSoldier(-1),
   nextSoldier: () => moveSoldier(1),
+  exportFile,
+  importPick: () => document.getElementById('importFile').click(),
   toThird: (el) => changeThirds(() => putInThird(+el.dataset.id, el.dataset.k)),
   unplace: (el) => changeThirds(() => removeFromThirds(+el.dataset.id)),
   moveUp: (el) => changeThirds(() => moveInThird(el.dataset.k, +el.dataset.i, -1)),
@@ -557,10 +844,19 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'name') { saveCurrentName(); saveState(); }
+  if (e.target.id === 'importFile') {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => importData(String(reader.result));
+    reader.readAsText(file);
+    e.target.value = '';
+  }
 });
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'deptName') addDept();
+  if (e.key === 'Enter' && e.target.id === 'meName') saveMe();
 });
 
 renderSplash();
