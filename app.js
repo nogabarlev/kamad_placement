@@ -143,7 +143,19 @@ const migrateV2 = (old) => {
 const loadState = () => {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved) return { ...defaultState(), ...saved };
+    if (saved) {
+      const loaded = { ...defaultState(), ...saved };
+
+      loaded.depts = (loaded.depts || []).map((d) => {
+        if (Number.isInteger(d.id) && DEPARTMENTS[d.id]) {
+          return { ...d, name: DEPARTMENTS[d.id] };
+        }
+        return d;
+      });
+
+      return loaded;
+    }
+
     const old = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY));
     return old ? migrateV2(old) : defaultState();
   } catch (e) {
