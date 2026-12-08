@@ -234,3 +234,12 @@ th:first-child{background:var(--olive)}
 /* שובצו בלי לעמוד בתנאי הסף */
 .soft{margin:4px 0 8px}
 .why{display:flex;gap:6px;align-items:flex-start;font-size:.78rem;color:var(--red);margin-top:2px}
+.near{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.near-title{font-size:.85rem;font-weight:700;color:var(--olive-dark);margin-bottom:4px;cursor:pointer}
+.tier-note{font-size:.78rem;color:var(--muted);margin-inline-start:4px}
+.grp-title{display:flex;gap:6px;align-items:center;font-size:.85rem;font-weight:700;margin:10px 0 4px}
+.grp-title.ok{color:var(--mid)}
+.grp-title.bad{color:var(--red)}
+.swap-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.btn.mini{padding:5px 11px;font-size:.78rem;border-bottom-width:3px;border-radius:8px}
+.swap-sel{font:inherit;font-size:.8rem;padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
