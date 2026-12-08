@@ -230,3 +230,7 @@ th:first-child{background:var(--olive)}
 #roomCode{text-transform:uppercase;letter-spacing:.2em;text-align:center}
 .dot{width:9px;height:9px;border-radius:50%;background:#c9b8a6;flex:none}
 .dot.on{background:#8fb06a;box-shadow:0 0 0 3px rgba(143,176,106,.3)}
+
+/* שובצו בלי לעמוד בתנאי הסף */
+.soft{margin:4px 0 8px}
+.why{display:flex;gap:6px;align-items:flex-start;font-size:.78rem;color:var(--red);margin-top:2px}
