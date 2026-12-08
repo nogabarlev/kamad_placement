@@ -121,6 +121,7 @@ const defaultState = () => ({
   rules: {},
   results: null,
   approved: false,
+  nearOpen: {},         // אילו רשימות "נוספות" פתוחות, לפי מזהה מדור
 });
 
 /* מעבר ממבנה ישן (גרסה 2): הציונים הקיימים עוברים למפקדת אחת */
@@ -859,18 +860,109 @@ const viewRules = () => {
 const chipFor = ({ id, third, fit, failed }) => {
   const chip = `<span class="chip ${third}">${nameOf(id)} (${fit.toFixed(1)})</span>`;
   if (!failed || !failed.length) return chip;
-  const why = failed.map((f) => `${CRITERIA[f.c]} ${f.have ? fmt(f.have) : 'לא מולא'} מתוך ${f.need}`).join(', ');
-  return `<div class="soft">${chip}<div class="why">${icon('alert')} לא עומדת בתנאי הסף: ${why}</div></div>`;
+  return `<div class="soft">${chip}<div class="why">${icon('alert')} לא עומדת בתנאי הסף: ${gapText(failed)}</div></div>`;
 };
 
-const resultCard = (dept) => {
+const gapText = (failed) =>
+  failed.map((f) => `${CRITERIA[f.c]} ${f.have ? fmt(f.have) : 'לא מולא'} מתוך ${f.need}`).join(', ');
+
+/* הכי קרובות למדור מבין מי שלא שובצה בו, מכל שליש (גם כאלה ששובצו במדור אחר) */
+const nearFor = (dept, excluded, limit = 3) =>
+  state.soldiers.map((_, id) => id)
+    .filter((id) => !excluded.has(id))
+    .map((id) => ({ id, failed: failedCriteria(id, dept) }))
+    .sort((a, b) => a.failed.length - b.failed.length || shortfall(a.failed) - shortfall(b.failed)
+      || fitScore(b.id, dept) - fitScore(a.id, dept))
+    .slice(0, limit);
+
+const plainName = (id) => state.soldiers[id].name || `חניכה ${id + 1}`;
+const deptById = (id) => state.depts.find((d) => d.id === id);
+
+const makePick = (id, dept) => ({
+  id,
+  third: thirdOf(id) || '',
+  fit: fitScore(id, dept),
+  failed: failedCriteria(id, dept).map(({ c, need, have }) => ({ c, need, have })),
+});
+
+/* החלפה בשיבוץ: inId נכנסת למדור, במקום outId (או למקום פנוי כש-outId הוא null).
+   אם inId משובצת במדור אחר, ההחלפה הדדית (outId עוברת לשם) או שנוצר שם מקום פנוי */
+const swapPick = (deptId, inId, outId) => {
+  const res = state.results;
+  if (!res || !res[deptId]) return;
+  const target = res[deptId];
+  const dept = deptById(deptId);
+  const ownerId = Object.keys(res).map(Number).find((d) => res[d].picked.some((p) => p.id === inId));
+  if (ownerId === deptId) return;
+  const ownerDept = ownerId === undefined ? null : deptById(ownerId);
+
+  if (outId === null) {
+    if (ownerDept && !confirm(`${plainName(inId)} משובצת כרגע ב${ownerDept.name}. להעביר אותה? ב${ownerDept.name} ייווצר מקום פנוי.`)) return;
+    if (ownerDept) {
+      res[ownerId].picked = res[ownerId].picked.filter((p) => p.id !== inId);
+      res[ownerId].missing += 1;
+    }
+    target.picked.push(makePick(inId, dept));
+    target.missing = Math.max(0, target.missing - 1);
+    toast(`${plainName(inId)} נוספה ל${dept.name}`);
+  } else {
+    const idx = target.picked.findIndex((p) => p.id === outId);
+    if (idx < 0) return;
+    if (ownerDept && !confirm(`${plainName(inId)} משובצת כרגע ב${ownerDept.name}. להחליף ביניהן, כך ש${plainName(outId)} תעבור ל${ownerDept.name}?`)) return;
+    target.picked[idx] = makePick(inId, dept);
+    if (ownerDept) {
+      const j = res[ownerId].picked.findIndex((p) => p.id === inId);
+      res[ownerId].picked[j] = makePick(outId, ownerDept);
+      toast(`${plainName(inId)} ב${dept.name}, ${plainName(outId)} ב${ownerDept.name}`);
+    } else {
+      toast(`${plainName(inId)} שובצה ב${dept.name} במקום ${plainName(outId)}`);
+    }
+  }
+  state.approved = false;
+  saveState();
+  render(true);
+};
+
+const swapControls = (dept, picked, missing, inId) => {
+  const parts = [];
+  if (picked.length === 1) {
+    parts.push(`<button class="btn mini" data-action="swap" data-d="${dept.id}" data-in="${inId}" data-out="${picked[0].id}">שבצי במקום ${nameOf(picked[0].id)}</button>`);
+  } else if (picked.length > 1) {
+    parts.push(`<select class="swap-sel" data-d="${dept.id}" data-in="${inId}" aria-label="שבצי במקום">
+      <option value="">שבצי במקום...</option>${picked.map((p) => `<option value="${p.id}">${nameOf(p.id)}</option>`).join('')}</select>`);
+  }
+  if (missing > 0) parts.push(`<button class="btn mini signal" data-action="fill" data-d="${dept.id}" data-in="${inId}">הוספה למקום הפנוי</button>`);
+  return parts.length ? `<div class="swap-ctl">${parts.join('')}</div>` : '';
+};
+
+const nearBlock = (dept, picked, missing, owner) => {
+  const near = nearFor(dept, new Set(picked.map((p) => p.id)), 5);
+  if (!near.length) return '';
+  const open = state.nearOpen[dept.id] ?? (missing > 0 || picked.some((p) => p.failed && p.failed.length));
+  const rows = near.map(({ id, failed }) => {
+    const t = TIERS.find((x) => x.key === thirdOf(id));
+    return `<div class="soft">
+      <span class="chip ${t ? t.key : ''}">${nameOf(id)} (${fitScore(id, dept).toFixed(1)})</span>
+      <span class="tier-note">${t ? t.name : 'לא שובצה בשליש'} · ${owner[id] ? `משובצת ב${owner[id]}` : 'לא משובצת באף מדור'}</span>
+      <div class="why">${failed.length ? `${icon('alert')} חסר: ${gapText(failed)}` : 'עומדת בכל תנאי הסף'}</div>
+      ${swapControls(dept, picked, missing, id)}
+    </div>`;
+  }).join('');
+  return `<details class="near" data-d="${dept.id}"${open ? ' open' : ''}>
+    <summary class="near-title">נוספות שאולי יכולות להתאים (${near.length})</summary>${rows}</details>`;
+};
+
+const resultCard = (dept, owner) => {
   const { picked, missing } = state.results[dept.id] || { picked: [], missing: 0 };
-  const below = picked.filter((p) => p.failed && p.failed.length).length;
+  const strict = picked.filter((p) => !(p.failed && p.failed.length));
+  const soft = picked.filter((p) => p.failed && p.failed.length);
   return `
     <div class="card rv"><h3>${esc(dept.name)}</h3>
-      ${picked.map(chipFor).join('') || '<span class="muted">לא הוגדרו חניכות למדור</span>'}
-      ${below ? `<div class="warn">${icon('alert')} ${below} שובצו למרות שלא עומדות בכל תנאי הסף (פירוט למעלה)</div>` : ''}
+      ${strict.length ? `<div class="grp-title ok">${icon('check')} שובצו ועומדות בכל תנאי הסף</div>${strict.map(chipFor).join('')}` : ''}
+      ${soft.length ? `<div class="grp-title bad">${icon('alert')} הכי מתאימות למרות שלא עומדות בכל תנאי הסף</div>${soft.map(chipFor).join('')}` : ''}
+      ${!picked.length && !missing ? '<span class="muted">לא הוגדרו חניכות למדור</span>' : ''}
       ${missing ? `<div class="warn">${icon('alert')} חסרות ${missing} חניכות, אין מספיק חניכות בשליש הזה</div>` : ''}
+      ${picked.length || missing ? nearBlock(dept, picked, missing, owner) : ''}
     </div>`;
 };
 
@@ -878,6 +970,8 @@ const viewResults = () => {
   if (!state.results) return `<div class="card rv"><p class="muted">עוד לא בוצע שיבוץ.</p><button class="btn signal block" data-action="goRules">${icon('sliders')} לכללים</button></div>`;
   const assigned = new Set(Object.values(state.results).flatMap((r) => r.picked.map((p) => p.id)));
   const free = state.soldiers.map((_, i) => i).filter((i) => !assigned.has(i));
+  const owner = {};
+  state.depts.forEach((d) => (state.results[d.id] ? state.results[d.id].picked : []).forEach((p) => { owner[p.id] = esc(d.name); }));
   return `
     <div class="card rv">
       <h2>${icon('flag')} החלוקה למדורים</h2>
@@ -885,7 +979,7 @@ const viewResults = () => {
         ? `<div class="stamp-big">${icon('shield')} אושר על ידי המ"פ</div>`
         : '<p class="muted">בדקי את החלוקה. אם משהו לא מתאים, ערכי את הכללים ושבצי שוב.</p>'}
     </div>
-    ${state.depts.map(resultCard).join('')}
+    ${state.depts.map((d) => resultCard(d, owner)).join('')}
     <div class="card rv"><h3>ללא שיבוץ</h3>${free.map((i) => `<span class="chip">${nameOf(i)}</span>`).join('') || 'אין'}</div>
     <div class="no-print">
       ${state.approved
@@ -1078,6 +1172,8 @@ const ACTIONS = {
   addDept,
   delDept: (el) => deleteDept(+el.dataset.d),
   place: placeAndShow,
+  swap: (el) => swapPick(+el.dataset.d, +el.dataset.in, +el.dataset.out),
+  fill: (el) => swapPick(+el.dataset.d, +el.dataset.in, null),
   approve: approvePlacement,
   pdf: () => window.print(),
   goRules: () => goToStep(4),
@@ -1093,7 +1189,16 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'name') { saveCurrentName(); saveState(); }
+  if (e.target.classList && e.target.classList.contains('swap-sel') && e.target.value) {
+    swapPick(+e.target.dataset.d, +e.target.dataset.in, +e.target.value);
+  }
 });
+
+/* זוכרים אילו רשימות "נוספות" נפתחו */
+document.addEventListener('toggle', (e) => {
+  const el = e.target;
+  if (el.matches && el.matches('details.near')) state.nearOpen[el.dataset.d] = el.open;
+}, true);
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'deptName') addDept();
