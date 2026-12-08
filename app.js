@@ -337,8 +337,18 @@ const moveInThird = (key, index, delta) => {
 /* =========================================================
    לוגיקת השיבוץ (מדור חדש בלי תנאי סף: כולן מתאימות, ההתאמה היא הממוצע הכללי)
    ========================================================= */
-const meetsThresholds = (id, dept) =>
-  dept.col === null || THRESHOLDS.every((row, c) => row[dept.col] === null || scoreOf(id, c) >= row[dept.col]);
+/* true = אם אין מספיק חניכות שעומדות בכל תנאי הסף, משלימים בקרובות ביותר ומסמנים מה חסר להן */
+const ALLOW_BELOW_THRESHOLD = true;
+
+/* הקריטריונים שהחניכה לא עומדת בהם למדור (ציון שלא מולא נחשב 0) */
+const failedCriteria = (id, dept) => {
+  if (dept.col === null) return [];
+  return THRESHOLDS
+    .map((row, c) => ({ c, need: row[dept.col], have: scoreOf(id, c) }))
+    .filter(({ need, have }) => need !== null && have < need);
+};
+
+const meetsThresholds = (id, dept) => failedCriteria(id, dept).length === 0;
 
 const fitScore = (id, dept) => {
   if (dept.col === null) return soldierAverage(id);
@@ -348,12 +358,26 @@ const fitScore = (id, dept) => {
   return average(relevant);
 };
 
-const pickForThird = (dept, key, count, taken) =>
-  state.thirds[key]
-    .map((id, pos) => ({ id, pos }))
-    .filter(({ id }) => !taken.has(id) && meetsThresholds(id, dept))
+const shortfall = (failed) => failed.reduce((sum, f) => sum + (f.need - f.have), 0);
+
+const pickForThird = (dept, key, count, taken) => {
+  const pool = state.thirds[key]
+    .map((id, pos) => ({ id, pos, failed: failedCriteria(id, dept) }))
+    .filter(({ id }) => !taken.has(id));
+
+  const strict = pool
+    .filter((c) => !c.failed.length)
     .sort((a, b) => fitScore(b.id, dept) - fitScore(a.id, dept) || a.pos - b.pos)
     .slice(0, count);
+  if (!ALLOW_BELOW_THRESHOLD || strict.length >= count) return strict;
+
+  const soft = pool
+    .filter((c) => c.failed.length)
+    .sort((a, b) => a.failed.length - b.failed.length || shortfall(a.failed) - shortfall(b.failed)
+      || fitScore(b.id, dept) - fitScore(a.id, dept) || a.pos - b.pos)
+    .slice(0, count - strict.length);
+  return [...strict, ...soft];
+};
 
 const runPlacement = () => {
   const taken = new Set();
@@ -368,7 +392,9 @@ const runPlacement = () => {
       const chosen = pickForThird(dept, key, rule[key], taken);
       chosen.forEach(({ id }) => taken.add(id));
       missing += rule[key] - chosen.length;
-      picked.push(...chosen.map(({ id }) => ({ id, third: key, fit: fitScore(id, dept) })));
+      picked.push(...chosen.map(({ id, failed }) => ({
+        id, third: key, fit: fitScore(id, dept), failed: failed.map(({ c, need, have }) => ({ c, need, have })),
+      })));
     });
 
     results[dept.id] = { picked, missing };
@@ -830,14 +856,21 @@ const viewRules = () => {
   <button class="btn signal block" data-action="place">${icon('play')} שבצי לפי הכללים</button>`;
 };
 
-const chipFor = ({ id, third, fit }) => `<span class="chip ${third}">${nameOf(id)} (${fit.toFixed(1)})</span>`;
+const chipFor = ({ id, third, fit, failed }) => {
+  const chip = `<span class="chip ${third}">${nameOf(id)} (${fit.toFixed(1)})</span>`;
+  if (!failed || !failed.length) return chip;
+  const why = failed.map((f) => `${CRITERIA[f.c]} ${f.have ? fmt(f.have) : 'לא מולא'} מתוך ${f.need}`).join(', ');
+  return `<div class="soft">${chip}<div class="why">${icon('alert')} לא עומדת בתנאי הסף: ${why}</div></div>`;
+};
 
 const resultCard = (dept) => {
   const { picked, missing } = state.results[dept.id] || { picked: [], missing: 0 };
+  const below = picked.filter((p) => p.failed && p.failed.length).length;
   return `
     <div class="card rv"><h3>${esc(dept.name)}</h3>
       ${picked.map(chipFor).join('') || '<span class="muted">לא הוגדרו חניכות למדור</span>'}
-      ${missing ? `<div class="warn">${icon('alert')} חסרות ${missing} חניכות שעומדות בתנאי הסף</div>` : ''}
+      ${below ? `<div class="warn">${icon('alert')} ${below} שובצו למרות שלא עומדות בכל תנאי הסף (פירוט למעלה)</div>` : ''}
+      ${missing ? `<div class="warn">${icon('alert')} חסרות ${missing} חניכות, אין מספיק חניכות בשליש הזה</div>` : ''}
     </div>`;
 };
 
