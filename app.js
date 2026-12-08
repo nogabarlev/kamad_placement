@@ -985,8 +985,171 @@ const viewResults = () => {
       ${state.approved
         ? `<button class="btn signal block" data-action="pdf">${icon('download')} ייצוא ל-PDF</button>`
         : `<button class="btn signal block" data-action="approve">${icon('shield')} אישור המ"פ</button>`}
+      <button class="btn block" data-action="excel">${icon('table')} ייצוא לאקסל</button>
       <button class="btn block" data-action="goRules">${icon('sliders')} עריכת כללים</button>
     </div>`;
+};
+
+/* =========================================================
+   ייצוא לאקסל (דוח רשמי לסגל)
+   ========================================================= */
+const exportExcel = async () => {
+  if (!state.results) return toast('עוד לא בוצע שיבוץ');
+  if (!window.ExcelJS) return toast('ספריית האקסל לא נטענה. בדקי חיבור לאינטרנט');
+
+  const C = {
+    head: 'FF5E4A3C', headText: 'FFFFFFFF', title: 'FF3D3329', muted: 'FF8C7E6E', warn: 'FFB0705F',
+    band: 'FFF3EDE4', top: 'FFF3E8CF', mid: 'FFE6EADC', low: 'FFF4E1DA',
+  };
+  const thin = { style: 'thin', color: { argb: 'FFD9CDBB' } };
+  const border = { top: thin, left: thin, bottom: thin, right: thin };
+  const fill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+  const tierName = (k) => (TIERS.find((t) => t.key === k) || { name: 'לא שובצה בשליש' }).name;
+
+  const now = new Date();
+  const total = state.soldiers.length;
+  const subtitle = `תאריך הפקה: ${now.toLocaleDateString('he-IL')}   |   ${total} חניכות   |   סטטוס: ${state.approved ? 'מאושר על ידי המ"פ' : 'טרם אושר'}`;
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'מערכת שיבוץ למדורים';
+  wb.created = now;
+
+  const sheet = (name, widths, title, xSplit = 0) => {
+    const ws = wb.addWorksheet(name, {
+      views: [{ rightToLeft: true, state: 'frozen', xSplit, ySplit: 4 }],
+      pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, printTitlesRow: '4:4' },
+    });
+    ws.columns = widths.map((width) => ({ width }));
+    const t = ws.addRow([title]);
+    ws.mergeCells(1, 1, 1, widths.length);
+    t.height = 30;
+    t.getCell(1).font = { bold: true, size: 16, color: { argb: C.title } };
+    t.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' };
+    const s = ws.addRow([subtitle]);
+    ws.mergeCells(2, 1, 2, widths.length);
+    s.getCell(1).font = { size: 10, color: { argb: C.muted } };
+    s.getCell(1).alignment = { horizontal: 'right' };
+    ws.addRow(['']);
+    return ws;
+  };
+
+  const header = (ws, labels) => {
+    const r = ws.addRow(labels);
+    r.height = 34;
+    r.eachCell((c) => {
+      c.font = { bold: true, color: { argb: C.headText } };
+      c.fill = fill(C.head);
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      c.border = border;
+    });
+    return r;
+  };
+
+  const body = (ws, values) => {
+    const r = ws.addRow(values);
+    values.forEach((_, i) => {
+      const c = r.getCell(i + 1);
+      c.border = border;
+      c.alignment = { horizontal: i === 0 ? 'right' : 'center', vertical: 'middle', wrapText: true };
+    });
+    return r;
+  };
+
+  const owner = {};
+  state.depts.forEach((d) => ((state.results[d.id] || {}).picked || []).forEach((p) => { owner[p.id] = d.name; }));
+  const ordered = [...state.thirds.top, ...state.thirds.mid, ...state.thirds.low, ...unplacedIds()];
+
+  /* 1. שיבוץ למדורים */
+  const ws1 = sheet('שיבוץ למדורים', [16, 22, 15, 11, 15, 52], 'שיבוץ חניכות למדורים');
+  header(ws1, ['מדור', 'שם חניכה', 'שליש', 'ציון התאמה', 'עומדת בתנאי הסף', 'פערים מתנאי הסף']);
+  state.depts.forEach((dept) => {
+    const { picked, missing } = state.results[dept.id] || { picked: [], missing: 0 };
+    if (!picked.length && !missing) return;
+    const start = ws1.lastRow.number + 1;
+    picked.forEach((p) => {
+      const ok = !(p.failed && p.failed.length);
+      const r = body(ws1, [dept.name, plainName(p.id), tierName(p.third), +p.fit.toFixed(2), ok ? 'כן' : 'לא', ok ? '' : gapText(p.failed)]);
+      if (C[p.third]) r.getCell(3).fill = fill(C[p.third]);
+      if (!ok) r.getCell(5).font = { bold: true, color: { argb: C.warn } };
+      r.getCell(4).numFmt = '0.00';
+    });
+    if (missing) {
+      const r = body(ws1, [dept.name, `חסרות ${missing} חניכות`, '', '', '', '']);
+      r.getCell(2).font = { bold: true, color: { argb: C.warn } };
+    }
+    const end = ws1.lastRow.number;
+    if (end > start) ws1.mergeCells(start, 1, end, 1);
+    const dc = ws1.getCell(start, 1);
+    dc.font = { bold: true };
+    dc.fill = fill(C.band);
+  });
+  const assigned = new Set(Object.keys(owner).map(Number));
+  const free = state.soldiers.map((_, i) => i).filter((i) => !assigned.has(i));
+  ws1.addRow(['']);
+  const fr = ws1.addRow(['ללא שיבוץ', free.map(plainName).join(', ') || 'אין']);
+  ws1.mergeCells(fr.number, 2, fr.number, 6);
+  fr.getCell(1).font = { bold: true };
+  fr.getCell(2).alignment = { horizontal: 'right', wrapText: true };
+
+  /* 2. שלישונים */
+  const ws2 = sheet('שלישונים', [16, 9, 24, 14, 18], 'שלישונים (דירוג המ"פ)');
+  header(ws2, ['שליש', 'דירוג', 'שם חניכה', 'ממוצע ציונים', 'מדור משובצת']);
+  TIERS.forEach(({ key, name }) => {
+    state.thirds[key].forEach((id, i) => {
+      const r = body(ws2, [name, i + 1, plainName(id), +soldierAverage(id).toFixed(2), owner[id] || 'ללא שיבוץ']);
+      r.getCell(1).fill = fill(C[key]);
+      r.getCell(4).numFmt = '0.00';
+    });
+  });
+  if (unplacedIds().length) {
+    unplacedIds().forEach((id) => {
+      body(ws2, ['לא שובצה בשליש', '', plainName(id), +soldierAverage(id).toFixed(2), owner[id] || 'ללא שיבוץ']).getCell(4).numFmt = '0.00';
+    });
+  }
+
+  /* 3. סיכום ציונים משותף */
+  const ws3 = sheet('סיכום ציונים', [22, 14, 10, ...CRITERIA.map(() => 11), 10], 'סיכום ציונים (ממוצע משוקלל לפי מדד היכרות)', 1);
+  header(ws3, ['שם חניכה', 'שליש', 'מספר מפקדות', ...CRITERIA, 'ממוצע']);
+  ordered.forEach((id) => {
+    const t = thirdOf(id);
+    const scores = CRITERIA.map((_, c) => scoreOf(id, c) || '');
+    const r = body(ws3, [plainName(id), tierName(t), raterList(id).length, ...scores, +soldierAverage(id).toFixed(2)]);
+    if (C[t]) r.getCell(2).fill = fill(C[t]);
+    scores.forEach((v, i) => {
+      const cell = r.getCell(4 + i);
+      cell.numFmt = '0.0';
+      if (v !== '' && v >= 4) cell.fill = fill(C.mid);
+      else if (v !== '' && v < 3) cell.fill = fill(C.low);
+    });
+    r.getCell(CRITERIA.length + 4).numFmt = '0.00';
+    r.getCell(CRITERIA.length + 4).font = { bold: true };
+  });
+
+  /* 4. נספח: ציונים לפי מפקדת */
+  const ws4 = sheet('ציונים לפי מפקדת', [22, 16, 10, ...CRITERIA.map(() => 11)], 'נספח: ציונים לפי מפקדת', 2);
+  header(ws4, ['שם חניכה', 'מפקדת', 'מדד היכרות', ...CRITERIA]);
+  ordered.forEach((id) => {
+    raterList(id).forEach(([cid, r]) => {
+      const row = body(ws4, [plainName(id), state.commanders[cid] || 'מפקדת', r.fam || '', ...CRITERIA.map((_, c) => (r.scores || {})[c] || '')]);
+      row.getCell(1).fill = fill(C.band);
+    });
+  });
+
+  /* הורדה */
+  try {
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `שיבוץ_חניכות_${now.toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('הקובץ הופק');
+  } catch (e) {
+    toast('הפקת הקובץ נכשלה');
+  }
 };
 
 const VIEWS = [viewSetup, viewScores, viewSummary, viewThirds, viewRules, viewResults];
@@ -1176,6 +1339,7 @@ const ACTIONS = {
   fill: (el) => swapPick(+el.dataset.d, +el.dataset.in, null),
   approve: approvePlacement,
   pdf: () => window.print(),
+  excel: exportExcel,
   goRules: () => goToStep(4),
 };
 
