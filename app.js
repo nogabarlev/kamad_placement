@@ -4,10 +4,15 @@
    ========================================================= */
 const CRITERIA = [
   'סמכותיות', 'עבודת צוות', 'רצינות והשקעה', 'ניסוח', 'יחסי אנוש',
-  'יכולת למידה גבוהה', 'עמידה בתנאי לחץ', 'ורסטיליות', 'חיבור לשטח',
+  'יכולת למידה גבוהה', 'עמידה בתנאי לחץ', 'חיבור לשטח',
   'סבלנות', 'להט בעשייה', 'עמידה מול קצינים', 'שינוי גישת הדרכה',
-  'עצמאות', 'זיכרון',
+  'עצמאות', 'זיכרון / מוטוריקה', 'חוסן', 'יוזמה והגדלת ראש',
 ];
+
+/* מזהה קבוע לכל קריטריון (באותו סדר), כדי שציונים שכבר נשמרו לא יזוזו.
+   מזהה 7 היה של קריטריון שהוסר, ולא משתמשים בו שוב */
+const CRITERIA_IDS = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+const CRITERIA_VERSION = 2; // להעלות בכל שינוי בטבלה, כדי לבטל שיבוץ ישן
 
 const DEPARTMENTS = [
   'צפ"ה', 'רקטי', 'תק"א', 'נט"ר', 'תותחן', 'ניהו"ש', 'איכון',
@@ -16,25 +21,26 @@ const DEPARTMENTS = [
 
 const N = null;
 const BASE_THRESHOLDS = [
-  [5, 2, 2, 1, 2, 5, 2, 5, 5, 5, 5, 5, 4],
-  [2, 3, 5, 5, 4, 3, 2, 5, 5, 4, 5, 5, 4],
-  [5, 4, 5, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5],
-  [2, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 3],
-  [5, 5, 5, 5, 5, 4, 5, 5, 3, 3, 5, 5, 4],
-  [4, 4, 5, 3, 3, 5, 5, 5, 5, 5, 5, 5, 5],
-  [1, 2, 2, 5, 4, 2, 2, 5, 4, 4, 5, 5, 4],
-  [1, 1, 2, 4, 2, 5, 1, 5, 5, 5, 5, 5, 5],
-  [1, 1, 1, 5, 3, 1, 1, 3, 1, 1, 4, 4, 3],
-  [1, 5, 5, 4, 5, 5, 5, 3, 3, 3, 5, 5, 3],
-  [5, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 4],
-  [5, 2, N, 1, 3, 5, 4, 5, 5, 5, 5, 5, 5],
-  [5, 3, N, 4, 5, 5, 4, 5, 5, 5, 5, 5, 4],
-  [5, 5, N, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5],
-  [1, 5, N, 5, 5, 5, 4, 5, 5, 5, 5, 5, 3],
+  [5, 2, 2, 1, 2, 5, 2, 5, 5, 5, 5, 5, 4], // סמכותיות
+  [2, 3, 3, 4, 4, 3, 2, 5, 5, 4, 5, 5, 4], // עבודת צוות
+  [4, 4, 5, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5], // רצינות והשקעה
+  [3, 5, 5, 3, 5, 5, 5, 5, 5, 5, 5, 5, 3], // ניסוח
+  [5, 5, 4, 5, 5, 4, 4, 5, 3, 3, 5, 5, 4], // יחסי אנוש
+  [4, 4, 4, 2, 3, 5, 5, 5, 5, 5, 5, 5, 5], // יכולת למידה גבוהה
+  [2, 2, 2, 5, 4, 2, 2, 5, 4, 4, 5, 5, 4], // עמידה בתנאי לחץ
+  [2, 1, 1, 5, 5, 1, 1, 3, 1, 1, 4, 4, 3], // חיבור לשטח
+  [4, 5, 3, 4, 3, 3, 5, 3, 3, 3, 5, 5, 3], // סבלנות
+  [4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 4], // להט בעשייה
+  [5, 2, 3, 1, 1, 5, 4, 5, 5, 5, 5, 5, 5], // עמידה מול קצינים
+  [5, 3, 4, 3, 3, 5, 3, 5, 5, 5, 5, 5, 4], // שינוי גישת הדרכה
+  [4, 5, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5], // עצמאות
+  [1, 5, 5, 5, 5, 4, 4, 5, 5, 5, 5, 5, 3], // זיכרון / מוטוריקה
+  [1, 3, 1, 5, 3, 2, 3, N, N, N, N, N, N], // חוסן
+  [5, 4, 3, 2, 3, 5, 3, N, N, N, N, N, N], // יוזמה והגדלת ראש
 ];
 
 /* עמודת מדור fp - לפי סדר הקריטריונים למעלה */
-const FP_THRESHOLDS = [4, 5, 5, 5, 5, 5, 3, 4, 4, 5, 5, 3, 4, 5, 5];
+const FP_THRESHOLDS = [3, 2, 5, 5, 5, 4, 3, 4, 3, 4, 3, 3, 5, 5, 3, 5];
 const THRESHOLDS = BASE_THRESHOLDS.map((row, i) => [...row, FP_THRESHOLDS[i]]);
 
 const FAM_LABELS = ['מכירה בקושי', 'מכירה מעט', 'מכירה סביר', 'מכירה טוב', 'מכירה היטב'];
@@ -122,6 +128,7 @@ const defaultState = () => ({
   results: null,
   approved: false,
   nearOpen: {},         // אילו רשימות "נוספות" פתוחות, לפי מזהה מדור
+  critVersion: CRITERIA_VERSION,
 });
 
 /* מעבר ממבנה ישן (גרסה 2): הציונים הקיימים עוברים למפקדת אחת */
@@ -137,7 +144,7 @@ const migrateV2 = (old) => {
   if (!depts.some((d) => d.col === fpCol)) {
     depts.push({ id: Math.max(-1, ...depts.map((d) => d.id)) + 1, name: 'fp', col: fpCol });
   }
-  return { ...defaultState(), ...old, soldiers, commanders: { [cid]: 'מפקדת 1' }, me: soldiers.length ? cid : null, depts, current: null };
+  return { ...defaultState(), ...old, soldiers, commanders: { [cid]: 'מפקדת 1' }, me: soldiers.length ? cid : null, depts, current: null, results: null, approved: false };
 };
 
 const loadState = () => {
@@ -152,6 +159,13 @@ const loadState = () => {
         }
         return d;
       });
+
+      /* הטבלה השתנתה: שיבוץ שחושב לפי הטבלה הקודמת כבר לא תקף */
+      if (saved.critVersion !== CRITERIA_VERSION) {
+        loaded.results = null;
+        loaded.approved = false;
+        loaded.critVersion = CRITERIA_VERSION;
+      }
 
       return loaded;
     }
@@ -294,11 +308,13 @@ const ensureMine = (id) => {
   if (!ratings[state.me]) ratings[state.me] = { fam: 0, scores: {}, at: 0 };
   return ratings[state.me];
 };
-const myRated = (id) => Object.keys(mine(id).scores).length;
-const myAverage = (id) => average(Object.values(mine(id).scores));
+/* רק ציונים של קריטריונים שקיימים היום */
+const activeScores = (r) => CRITERIA_IDS.map((k) => (r.scores || {})[k]).filter(Boolean);
+const myRated = (id) => activeScores(mine(id)).length;
+const myAverage = (id) => average(activeScores(mine(id)));
 
 /* מי מילאה על החניכה */
-const hasContent = (r) => r && (r.fam || Object.keys(r.scores || {}).length);
+const hasContent = (r) => r && (r.fam || activeScores(r).length);
 const raterList = (id) => Object.entries(state.soldiers[id].ratings).filter(([, r]) => hasContent(r));
 
 /* ציון משותף: ממוצע משוקלל של המפקדות לפי מדד ההיכרות שלהן */
@@ -306,7 +322,7 @@ const scoreOf = (id, c) => {
   let sum = 0;
   let weight = 0;
   Object.values(state.soldiers[id].ratings).forEach((r) => {
-    const v = r.scores && r.scores[c];
+    const v = r.scores && r.scores[CRITERIA_IDS[c]];
     if (v) {
       const w = r.fam || DEFAULT_FAM;
       sum += v * w;
@@ -757,7 +773,7 @@ const viewForm = () => {
 
     <div class="card rv">
       <div class="live"><span>דורגו <b>${myRated(id)}</b> מתוך ${CRITERIA.length}</span><span>הממוצע שלך <b>${myRated(id) ? myAverage(id).toFixed(2) : '–'}</b></span></div>
-      ${CRITERIA.map((c, i) => `<div class="crit"><b>${c}</b><div class="scale">${scaleButtons(r.scores[i], i)}</div></div>`).join('')}
+      ${CRITERIA.map((c, i) => `<div class="crit"><b>${c}</b><div class="scale">${scaleButtons(r.scores[CRITERIA_IDS[i]], CRITERIA_IDS[i])}</div></div>`).join('')}
       <div class="row">
         <button class="btn" data-action="prevSoldier">${icon('prev')} קודמת</button>
         <button class="btn signal" data-action="nextSoldier">${last ? `לסיכום ${icon('check')}` : `הבאה ${icon('next')}`}</button>
@@ -1142,7 +1158,7 @@ const exportExcel = async () => {
   header(ws4, ['שם חניכה', 'מפקדת', 'מדד היכרות', ...CRITERIA]);
   ordered.forEach((id) => {
     raterList(id).forEach(([cid, r]) => {
-      const row = body(ws4, [plainName(id), state.commanders[cid] || 'מפקדת', r.fam || '', ...CRITERIA.map((_, c) => (r.scores || {})[c] || '')]);
+      const row = body(ws4, [plainName(id), state.commanders[cid] || 'מפקדת', r.fam || '', ...CRITERIA_IDS.map((k) => (r.scores || {})[k] || '')]);
       row.getCell(1).fill = fill(C.band);
     });
   });
