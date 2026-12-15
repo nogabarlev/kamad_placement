@@ -364,10 +364,11 @@ const moveInThird = (key, index, delta) => {
 };
 
 /* =========================================================
-   לוגיקת השיבוץ (מדור חדש בלי תנאי סף: כולן מתאימות, ההתאמה היא הממוצע הכללי)
+   לוגיקת השיבוץ
+   כל החניכות משובצות תמיד (100%). מי שלא עומדת בתנאי הסף משובצת במדור
+   הכי מתאים לה, ומסומנת עם הפערים. מדור חדש בלי תנאי סף: כולן מתאימות,
+   וההתאמה היא הממוצע הכללי.
    ========================================================= */
-/* true = אם אין מספיק חניכות שעומדות בכל תנאי הסף, משלימים בקרובות ביותר ומסמנים מה חסר להן */
-const ALLOW_BELOW_THRESHOLD = true;
 
 /* הקריטריונים שהחניכה לא עומדת בהם למדור (ציון שלא מולא נחשב 0) */
 const failedCriteria = (id, dept) => {
@@ -389,6 +390,23 @@ const fitScore = (id, dept) => {
 
 const shortfall = (failed) => failed.reduce((sum, f) => sum + (f.need - f.have), 0);
 
+const deptById = (id) => state.depts.find((d) => d.id === id);
+
+const makePick = (id, dept) => ({
+  id,
+  third: thirdOf(id) || '',
+  fit: fitScore(id, dept),
+  failed: failedCriteria(id, dept).map(({ c, need, have }) => ({ c, need, have })),
+});
+
+/* השוואה: מי קרובה יותר לעמוד בתנאי הסף של המדור */
+const closer = (a, b, dept) =>
+  a.failed.length - b.failed.length
+  || shortfall(a.failed) - shortfall(b.failed)
+  || fitScore(b.id, dept) - fitScore(a.id, dept);
+
+const tierIndex = (id) => TIERS.findIndex((t) => t.key === thirdOf(id));
+
 const pickForThird = (dept, key, count, taken) => {
   const pool = state.thirds[key]
     .map((id, pos) => ({ id, pos, failed: failedCriteria(id, dept) }))
@@ -398,12 +416,11 @@ const pickForThird = (dept, key, count, taken) => {
     .filter((c) => !c.failed.length)
     .sort((a, b) => fitScore(b.id, dept) - fitScore(a.id, dept) || a.pos - b.pos)
     .slice(0, count);
-  if (!ALLOW_BELOW_THRESHOLD || strict.length >= count) return strict;
+  if (strict.length >= count) return strict;
 
   const soft = pool
     .filter((c) => c.failed.length)
-    .sort((a, b) => a.failed.length - b.failed.length || shortfall(a.failed) - shortfall(b.failed)
-      || fitScore(b.id, dept) - fitScore(a.id, dept) || a.pos - b.pos)
+    .sort((a, b) => closer(a, b, dept) || a.pos - b.pos)
     .slice(0, count - strict.length);
   return [...strict, ...soft];
 };
@@ -411,22 +428,50 @@ const pickForThird = (dept, key, count, taken) => {
 const runPlacement = () => {
   const taken = new Set();
   const results = {};
+  const gaps = [];
 
+  /* שלב 1: לפי המכסות בכל שליש */
   state.depts.forEach((dept) => {
     const rule = getRule(dept.id);
     const picked = [];
-    let missing = 0;
-
     TIERS.forEach(({ key }) => {
       const chosen = pickForThird(dept, key, rule[key], taken);
       chosen.forEach(({ id }) => taken.add(id));
-      missing += rule[key] - chosen.length;
-      picked.push(...chosen.map(({ id, failed }) => ({
-        id, third: key, fit: fitScore(id, dept), failed: failed.map(({ c, need, have }) => ({ c, need, have })),
-      })));
+      if (chosen.length < rule[key]) gaps.push({ deptId: dept.id, key, n: rule[key] - chosen.length });
+      picked.push(...chosen.map(({ id }) => makePick(id, dept)));
     });
+    results[dept.id] = { picked, missing: 0 };
+  });
 
-    results[dept.id] = { picked, missing };
+  /* שלב 2: משלימים מקומות חסרים מחניכות פנויות, קודם מהשליש הקרוב */
+  gaps.forEach(({ deptId, key, n }) => {
+    const dept = deptById(deptId);
+    const ki = TIERS.findIndex((t) => t.key === key);
+    const fill = state.soldiers.map((_, id) => id)
+      .filter((id) => !taken.has(id))
+      .map((id) => ({ id, failed: failedCriteria(id, dept), dist: tierIndex(id) < 0 ? 3 : Math.abs(tierIndex(id) - ki) }))
+      .sort((a, b) => a.dist - b.dist || closer(a, b, dept))
+      .slice(0, n);
+    fill.forEach(({ id }) => { taken.add(id); results[deptId].picked.push(makePick(id, dept)); });
+    results[deptId].missing += n - fill.length;
+  });
+
+  /* שלב 3: כל חניכה שעדיין בלי מדור משובצת במדור המתאים לה ביותר (גם מעבר למכסה) */
+  const order = [...state.thirds.top, ...state.thirds.mid, ...state.thirds.low, ...unplacedIds()];
+  order.filter((id) => !taken.has(id)).forEach((id) => {
+    const options = state.depts
+      .map((dept) => ({ dept, failed: failedCriteria(id, dept), fit: fitScore(id, dept) }))
+      .sort((a, b) => {
+        const ma = a.failed.length === 0 ? 0 : 1;
+        const mb = b.failed.length === 0 ? 0 : 1;
+        if (ma !== mb) return ma - mb;
+        if (ma === 0) return b.fit - a.fit;
+        return a.failed.length - b.failed.length || shortfall(a.failed) - shortfall(b.failed) || b.fit - a.fit;
+      });
+    if (!options.length) return;
+    const { dept } = options[0];
+    taken.add(id);
+    results[dept.id].picked.push({ ...makePick(id, dept), extra: true });
   });
 
   state.results = results;
@@ -542,7 +587,7 @@ const shareCode = async () => {
 const STEP_INFO = [
   { t: 'מילוי ציונים', d: 'כל מפקדת ממלאת ציונים ומדד היכרות על כל חניכה, והשינויים של כולן מופיעים אצל כולן בזמן אמת.' },
   { t: 'שלישונים', d: 'המ"פ מסדרת את החניכות בשלושה שלישים, מהגבוהה לנמוכה.' },
-  { t: 'שיבוץ', d: 'המערכת בוחרת לכל מדור את החניכות שעומדות בתנאי הסף שלו.' },
+  { t: 'שיבוץ', d: 'המערכת משבצת את כל החניכות. מי שלא עומדת בתנאי הסף משובצת במדור המתאים לה ביותר, ומסומנת.' },
 ];
 
 let splashTimer;
@@ -879,20 +924,24 @@ const viewRules = () => {
       <input type="text" id="deptName" placeholder="שם מדור חדש">
       <button class="btn signal" data-action="addDept">${icon('plus')} הוספה</button>
     </div>
-    <div class="tally ${total > have ? 'over' : ''}">מבוקשות ${total} חניכות, בקורס ${have}${total > have ? ' (מבוקשות יותר ממה שיש)' : ''}</div>
+    <div class="tally ${total > have ? 'over' : ''}">מבוקשות ${total} חניכות, בקורס ${have}${total > have ? ' (מבוקשות יותר ממה שיש, חלק מהמקומות יישארו חסרים)' : total < have ? ' (החניכות שנשארות ישובצו אוטומטית במדור המתאים להן)' : ''}</div>
   </div>
   ${state.depts.map(deptCard).join('') || '<div class="card empty">אין מדורים. הוסיפי מדור כדי להתחיל.</div>'}
   <button class="btn signal block" data-action="place">${icon('play')} שבצי לפי הכללים</button>`;
 };
 
-const chipFor = ({ id, third, fit, failed }) => {
-  const chip = `<span class="chip ${third}">${nameOf(id)} (${fit.toFixed(1)})</span>`;
-  if (!failed || !failed.length) return chip;
-  return `<div class="soft">${chip}<div class="why">${icon('alert')} לא עומדת בתנאי הסף: ${gapText(failed)}</div></div>`;
-};
-
 const gapText = (failed) =>
   failed.map((f) => `${CRITERIA[f.c]} ${f.have ? fmt(f.have) : 'לא מולא'} מתוך ${f.need}`).join(', ');
+
+const chipFor = ({ id, third, fit, failed, extra }) => {
+  const chip = `<span class="chip ${third}">${nameOf(id)} (${fit.toFixed(1)})</span>`;
+  const notes = [];
+  if (failed && failed.length) {
+    notes.push(`<div class="why">${icon('alert')} לא עומדת בתנאי הסף, אך שובצה כאן כהתאמה הטובה ביותר. חסר: ${gapText(failed)}</div>`);
+  }
+  if (extra) notes.push('<div class="why info">שובצה מעבר למכסה שהוגדרה למדור</div>');
+  return notes.length ? `<div class="soft">${chip}${notes.join('')}</div>` : chip;
+};
 
 /* הכי קרובות למדור מבין מי שלא שובצה בו, מכל שליש (גם כאלה ששובצו במדור אחר) */
 const nearFor = (dept, excluded, limit = 3) =>
@@ -904,14 +953,6 @@ const nearFor = (dept, excluded, limit = 3) =>
     .slice(0, limit);
 
 const plainName = (id) => state.soldiers[id].name || `חניכה ${id + 1}`;
-const deptById = (id) => state.depts.find((d) => d.id === id);
-
-const makePick = (id, dept) => ({
-  id,
-  third: thirdOf(id) || '',
-  fit: fitScore(id, dept),
-  failed: failedCriteria(id, dept).map(({ c, need, have }) => ({ c, need, have })),
-});
 
 /* החלפה בשיבוץ: inId נכנסת למדור, במקום outId (או למקום פנוי כש-outId הוא null).
    אם inId משובצת במדור אחר, ההחלפה הדדית (outId עוברת לשם) או שנוצר שם מקום פנוי */
@@ -927,8 +968,9 @@ const swapPick = (deptId, inId, outId) => {
   if (outId === null) {
     if (ownerDept && !confirm(`${plainName(inId)} משובצת כרגע ב${ownerDept.name}. להעביר אותה? ב${ownerDept.name} ייווצר מקום פנוי.`)) return;
     if (ownerDept) {
+      const moved = res[ownerId].picked.find((p) => p.id === inId);
       res[ownerId].picked = res[ownerId].picked.filter((p) => p.id !== inId);
-      res[ownerId].missing += 1;
+      if (!moved || !moved.extra) res[ownerId].missing += 1;
     }
     target.picked.push(makePick(inId, dept));
     target.missing = Math.max(0, target.missing - 1);
@@ -987,9 +1029,9 @@ const resultCard = (dept, owner) => {
   return `
     <div class="card rv"><h3>${esc(dept.name)}</h3>
       ${strict.length ? `<div class="grp-title ok">${icon('check')} שובצו ועומדות בכל תנאי הסף</div>${strict.map(chipFor).join('')}` : ''}
-      ${soft.length ? `<div class="grp-title bad">${icon('alert')} הכי מתאימות למרות שלא עומדות בכל תנאי הסף</div>${soft.map(chipFor).join('')}` : ''}
+      ${soft.length ? `<div class="grp-title bad">${icon('alert')} שובצו כהתאמה הטובה ביותר, למרות שלא עומדות בכל תנאי הסף</div>${soft.map(chipFor).join('')}` : ''}
       ${!picked.length && !missing ? '<span class="muted">לא הוגדרו חניכות למדור</span>' : ''}
-      ${missing ? `<div class="warn">${icon('alert')} חסרות ${missing} חניכות, אין מספיק חניכות בשליש הזה</div>` : ''}
+      ${missing ? `<div class="warn">${icon('alert')} חסרות ${missing} חניכות, אין מספיק חניכות בקורס</div>` : ''}
       ${picked.length || missing ? nearBlock(dept, picked, missing, owner) : ''}
     </div>`;
 };
@@ -1005,10 +1047,12 @@ const viewResults = () => {
       <h2>${icon('flag')} החלוקה למדורים</h2>
       ${state.approved
         ? `<div class="stamp-big">${icon('shield')} אושר על ידי המ"פ</div>`
-        : '<p class="muted">בדקי את החלוקה. אם משהו לא מתאים, ערכי את הכללים ושבצי שוב.</p>'}
+        : '<p class="muted">בדקי את החלוקה. אם משהו לא מתאים, אפשר להחליף חניכות ישירות כאן, או לערוך את הכללים ולשבץ שוב.</p>'}
     </div>
     ${state.depts.map((d) => resultCard(d, owner)).join('')}
-    <div class="card rv"><h3>ללא שיבוץ</h3>${free.map((i) => `<span class="chip">${nameOf(i)}</span>`).join('') || 'אין'}</div>
+    ${free.length
+      ? `<div class="card rv"><h3>ללא שיבוץ</h3>${free.map((i) => `<span class="chip">${nameOf(i)}</span>`).join('')}</div>`
+      : `<div class="card rv"><div class="grp-title ok">${icon('check')} כל ${state.soldiers.length} החניכות שובצו</div></div>`}
     <div class="no-print">
       ${state.approved
         ? `<button class="btn signal block" data-action="pdf">${icon('download')} ייצוא ל-PDF</button>`
@@ -1321,8 +1365,8 @@ const deleteDept = (id) => {
 
 const placeAndShow = () => {
   if (!state.depts.length) return toast('אין מדורים לשיבוץ');
-  if (unplacedIds().length && !confirm('יש חניכות שלא שובצו בשלישונים. להמשיך בלעדיהן?')) return;
-  if (state.soldiers.some((_, i) => !raterList(i).length) && !confirm('יש חניכות שאף מפקדת לא מילאה עליהן, והן לא יעמדו בתנאי סף. להמשיך?')) return;
+  if (unplacedIds().length && !confirm('יש חניכות שלא שובצו בשלישונים. הן עדיין ישובצו לפי התאמה למדור. להמשיך?')) return;
+  if (state.soldiers.some((_, i) => !raterList(i).length) && !confirm('יש חניכות שאף מפקדת לא מילאה עליהן, והשיבוץ שלהן ייעשה לפי ציון 0. להמשיך?')) return;
   runPlacement();
   goToStep(5);
 };
