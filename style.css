@@ -243,3 +243,8 @@ th:first-child{background:var(--olive)}
 .swap-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
 .btn.mini{padding:5px 11px;font-size:.78rem;border-bottom-width:3px;border-radius:8px}
 .swap-sel{font:inherit;font-size:.8rem;padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+/* בחירת מסלול: מפקדת בקמ"ס או בקמ"ד */
+.track-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 12px}
+.track-pick button{font:inherit;font-weight:700;padding:12px 8px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--muted);cursor:pointer;transition:transform .1s,background .15s}
+.track-pick button:active{transform:scale(.96)}
+.track-pick button.on{background:var(--teal);border-color:var(--teal-dark);color:#fff;animation:stamp .26s cubic-bezier(.2,1.6,.4,1)}
