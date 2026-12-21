@@ -1,46 +1,84 @@
 /* =========================================================
-   נתוני בסיס: קריטריונים, מדורים ותנאי סף
-   THRESHOLDS[קריטריון][עמודת מדור] - null = אין תנאי סף
+   נתוני בסיס: שני מסלולים - קמ"ס וקמ"ד
+   לכל מסלול: קריטריונים, מזהים קבועים, מדורים ותנאי סף
+   thresholds[קריטריון][עמודת מדור] - null = אין תנאי סף
+   המזהים (ids) הם של הציונים השמורים, והם משותפים לשני המסלולים:
+   אותו קריטריון = אותו מזהה, כך שציונים לא מתערבבים.
+   מזהים 2, 7 ו-11 היו של קריטריונים שהוסרו ולא משתמשים בהם שוב.
+   17 = סדר וארגון (קמ"ס בלבד)
    ========================================================= */
-const CRITERIA = [
-  'סמכותיות', 'עבודת צוות', 'התבטאות בעל פה', 'יחסי אנוש',
-  'יכולת למידה גבוהה', 'עמידה בתנאי לחץ', 'חיבור לשטח',
-  'סבלנות', 'מוטיבציה', 'שינוי גישת הדרכה',
-  'עצמאות', 'מוטוריקה', 'חוסן', 'יוזמה והגדלת ראש',
-];
-
-/* מזהה קבוע לכל קריטריון (באותו סדר), כדי שציונים שכבר נשמרו לא יזוזו.
-   מזהים 2, 7 ו-11 היו של קריטריונים שהוסרו (רצינות והשקעה, חיבור ישן, עמידה מול קצינים),
-   ולא משתמשים בהם שוב */
-const CRITERIA_IDS = [0, 1, 3, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16];
-const CRITERIA_VERSION = 3; // להעלות בכל שינוי בטבלה, כדי לבטל שיבוץ ישן
-
-const DEPARTMENTS = [
-  'צפ"ה', 'רקטי', 'תק"א', 'נט"ר', 'תותחן', 'ניהו"ש', 'איכון',
-  'רועם', 'הפעל"ש צאלים', 'הפעל"ש שבטה', 'מורן', 'רוכש', 'מיתר', 'fp',
-];
-
 const N = null;
-const BASE_THRESHOLDS = [
-  [5, 2, 2, 1, 2, 5, 2, 5, 5, 5, 5, 5, 4], // סמכותיות
-  [2, 3, 3, 4, 4, 3, 2, 5, 5, 4, 5, 5, 4], // עבודת צוות
-  [3, 5, 5, 3, 5, 5, 5, 5, 5, 5, 5, 5, 3], // התבטאות בעל פה
-  [5, 5, 4, 5, 5, 4, 4, 5, 3, 3, 5, 5, 4], // יחסי אנוש
-  [4, 4, 4, 2, 3, 5, 5, 5, 5, 5, 5, 5, 5], // יכולת למידה גבוהה
-  [2, 2, 2, 5, 4, 2, 2, 5, 4, 4, 5, 5, 4], // עמידה בתנאי לחץ
-  [2, 1, 1, 5, 5, 1, 1, 3, 1, 1, 4, 4, 3], // חיבור לשטח
-  [4, 5, 3, 4, 3, 3, 5, 3, 3, 3, 5, 5, 3], // סבלנות
-  [4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 4], // מוטיבציה
-  [5, 3, 4, 3, 3, 5, 3, 5, 5, 5, 5, 5, 4], // שינוי גישת הדרכה
-  [4, 5, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5], // עצמאות
-  [1, 5, 5, 5, 5, 4, 4, 5, 5, 5, 5, 5, 3], // מוטוריקה
-  [1, 3, 1, 5, 3, 2, 3, N, N, N, N, N, N], // חוסן
-  [5, 4, 3, 2, 3, 5, 3, N, N, N, N, N, N], // יוזמה והגדלת ראש
-];
 
-/* עמודת מדור fp - לפי סדר הקריטריונים למעלה */
-const FP_THRESHOLDS = [3, 2, 5, 5, 4, 3, 4, 3, 4, 3, 5, 5, 3, 5];
-const THRESHOLDS = BASE_THRESHOLDS.map((row, i) => [...row, FP_THRESHOLDS[i]]);
+const TRACKS = {
+  kms: {
+    label: 'מפקדת בקמ"ס',
+    short: 'קמ"ס',
+    criteria: [
+      'סמכותיות', 'עבודת צוות', 'התבטאות בעל פה', 'יחסי אנוש',
+      'יכולת למידה גבוהה', 'עמידה בתנאי לחץ', 'סבלנות', 'מוטיבציה',
+      'שינוי גישת הדרכה', 'עצמאות', 'מוטוריקה', 'סדר וארגון',
+    ],
+    ids: [0, 1, 3, 4, 5, 6, 9, 10, 12, 13, 14, 17],
+    departments: ['רועם', 'הפעל"ש צאלים', 'הפעל"ש שבטה', 'מורן', 'רוכש', 'מיתר'],
+    thresholds: [
+      [2, 3, 3, 4, 2, 2], // סמכותיות
+      [5, 5, 3, 2, 3, 5], // עבודת צוות
+      [3, 4, 4, 5, 5, 4], // התבטאות בעל פה
+      [4, 5, 5, 4, 5, 4], // יחסי אנוש
+      [4, 3, 5, 5, 5, 5], // יכולת למידה גבוהה
+      [3, 4, 3, 3, 5, 3], // עמידה בתנאי לחץ
+      [4, 4, 4, 3, 1, 1], // סבלנות
+      [5, 3, 5, 2, 4, 4], // מוטיבציה
+      [4, 5, 5, 5, 4, 4], // שינוי גישת הדרכה
+      [5, 4, 4, 4, 4, 5], // עצמאות
+      [1, 1, 1, 4, 3, 2], // מוטוריקה
+      [2, 2, 2, 3, 4, 3], // סדר וארגון
+    ],
+  },
+  kmd: {
+    label: 'מפקדת בקמ"ד',
+    short: 'קמ"ד',
+    criteria: [
+      'סמכותיות', 'עבודת צוות', 'התבטאות בעל פה', 'יחסי אנוש',
+      'יכולת למידה גבוהה', 'עמידה בתנאי לחץ', 'חיבור לשטח',
+      'סבלנות', 'מוטיבציה', 'שינוי גישת הדרכה',
+      'עצמאות', 'מוטוריקה', 'חוסן', 'יוזמה והגדלת ראש',
+    ],
+    ids: [0, 1, 3, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16],
+    departments: ['צפ"ה', 'רקטי', 'תק"א', 'נט"ר', 'תותחן', 'ניהו"ש', 'איכון', 'FP'],
+    thresholds: [
+      [5, 2, 2, 1, 2, 5, 2, 3], // סמכותיות
+      [2, 3, 3, 4, 4, 3, 2, 2], // עבודת צוות
+      [3, 5, 5, 3, 5, 5, 5, 5], // התבטאות בעל פה
+      [5, 5, 4, 5, 5, 4, 4, 5], // יחסי אנוש
+      [4, 4, 4, 2, 3, 5, 5, 4], // יכולת למידה גבוהה
+      [2, 2, 2, 5, 4, 2, 2, 3], // עמידה בתנאי לחץ
+      [2, 1, 1, 5, 5, 1, 1, 4], // חיבור לשטח
+      [4, 5, 3, 4, 3, 3, 5, 3], // סבלנות
+      [4, 4, 5, 5, 5, 4, 5, 4], // מוטיבציה
+      [5, 3, 4, 3, 3, 5, 3, 3], // שינוי גישת הדרכה
+      [4, 5, 4, 4, 4, 4, 4, 5], // עצמאות
+      [1, 5, 5, 5, 5, 4, 4, 5], // מוטוריקה
+      [1, 3, 1, 5, 3, 2, 3, 3], // חוסן
+      [5, 4, 3, 2, 3, 5, 3, 5], // יוזמה והגדלת ראש
+    ],
+  },
+};
+
+/* המסלול הפעיל. משתנה כשהמפקדת בוחרת קמ"ס או קמ"ד (applyTrack) */
+let CRITERIA;
+let CRITERIA_IDS;
+let DEPARTMENTS;
+let THRESHOLDS;
+const applyTrack = (key) => {
+  const t = TRACKS[key] || TRACKS.kms;
+  CRITERIA = t.criteria;
+  CRITERIA_IDS = t.ids;
+  DEPARTMENTS = t.departments;
+  THRESHOLDS = t.thresholds;
+};
+applyTrack('kms');
+const CRITERIA_VERSION = 5; // להעלות בכל שינוי בטבלה, כדי לבטל שיבוץ ישן
 
 const FAM_LABELS = ['מכירה בקושי', 'מכירה מעט', 'מכירה סביר', 'מכירה טוב', 'מכירה היטב'];
 const DEFAULT_FAM = 3; // משקל למילוי ישן שאין בו מדד היכרות
@@ -112,7 +150,7 @@ const vibe = (ms = 10) => { try { if (navigator.vibrate) navigator.vibrate(ms); 
    החניכות, המפקדות והציונים מסונכרנים בזמן אמת דרך החדר.
    שלישונים, כללים ותוצאות נשארים מקומיים אצל המ"פ.
    ========================================================= */
-const defaultDepts = () => DEPARTMENTS.map((name, i) => ({ id: i, name, col: i }));
+const defaultDepts = (track) => (track ? TRACKS[track].departments.map((name, i) => ({ id: i, name, col: i })) : []);
 
 const defaultState = () => ({
   step: 0,
@@ -122,7 +160,9 @@ const defaultState = () => ({
   commanders: {},       // מזהה -> שם
   soldiers: [],
   thirds: { top: [], mid: [], low: [] },
-  depts: defaultDepts(),
+  track: null,          // 'kms' או 'kmd' - חובה לבחור לפני המילוי
+  trackStore: {},       // מדורים וכללים של המסלול שלא פעיל כרגע: { kms: { depts, rules }, kmd: {...} }
+  depts: [],
   rules: {},
   results: null,
   approved: false,
@@ -138,12 +178,7 @@ const migrateV2 = (old) => {
     name: s.name || '',
     ratings: Object.keys(s.scores || {}).length ? { [cid]: { fam: 0, scores: s.scores, at: Date.now() } } : {},
   }));
-  const depts = old.depts || defaultDepts();
-  const fpCol = DEPARTMENTS.length - 1;
-  if (!depts.some((d) => d.col === fpCol)) {
-    depts.push({ id: Math.max(-1, ...depts.map((d) => d.id)) + 1, name: 'fp', col: fpCol });
-  }
-  return { ...defaultState(), ...old, soldiers, commanders: { [cid]: 'מפקדת 1' }, me: soldiers.length ? cid : null, depts, current: null, results: null, approved: false };
+  return { ...defaultState(), ...old, soldiers, commanders: { [cid]: 'מפקדת 1' }, me: soldiers.length ? cid : null, depts: [], rules: {}, track: null, trackStore: {}, current: null, results: null, approved: false };
 };
 
 const loadState = () => {
@@ -152,8 +187,17 @@ const loadState = () => {
     if (saved) {
       const loaded = { ...defaultState(), ...saved };
 
+      if (!TRACKS[loaded.track]) {
+        /* מצב שנשמר לפני שהיו מסלולים: צריך לבחור קמ"ס או קמ"ד מחדש */
+        loaded.track = null;
+        loaded.depts = [];
+        loaded.rules = {};
+        loaded.trackStore = {};
+      }
+      applyTrack(loaded.track);
+      loaded.trackStore = loaded.trackStore || {};
       loaded.depts = (loaded.depts || []).map((d) => {
-        if (Number.isInteger(d.id) && DEPARTMENTS[d.id]) {
+        if (d.col !== null && Number.isInteger(d.id) && d.id === d.col && DEPARTMENTS[d.id]) {
           return { ...d, name: DEPARTMENTS[d.id] };
         }
         return d;
@@ -493,7 +537,7 @@ const makeRoomCode = async () => {
 };
 
 const createRoom = async () => {
-  if (!state.me) return toast('קודם כותבים מי ממלאת, למעלה');
+  if (!state.me || !state.track) return toast('קודם כותבים מי ממלאת ובוחרים קמ"ס או קמ"ד, למעלה');
   if (!requireDb()) return;
 
   const lines = document.getElementById('names').value.split('\n').map((s) => s.trim()).filter(Boolean);
@@ -518,10 +562,10 @@ const createRoom = async () => {
     });
     await withTimeout(db.ref(`rooms/${code}`).set(data));
 
-    const { depts, rules, commanders, me } = state;
+    const { depts, rules, commanders, me, track, trackStore } = state;
     state = legacy
       ? { ...state, room: code, current: null }
-      : { ...defaultState(), depts, rules, commanders, me, soldiers: list, room: code };
+      : { ...defaultState(), depts, rules, commanders, me, track, trackStore, soldiers: list, room: code };
     subscribe();
     toast(`החדר נוצר. הקוד: ${code}`);
     goToStep(1);
@@ -531,7 +575,7 @@ const createRoom = async () => {
 };
 
 const joinRoom = async () => {
-  if (!state.me) return toast('קודם כותבים מי ממלאת, למעלה');
+  if (!state.me || !state.track) return toast('קודם כותבים מי ממלאת ובוחרים קמ"ס או קמ"ד, למעלה');
   if (!requireDb()) return;
 
   const code = document.getElementById('roomCode').value.trim().toUpperCase();
@@ -545,8 +589,8 @@ const joinRoom = async () => {
     const myName = state.commanders[state.me];
     await withTimeout(db.ref(`rooms/${code}/commanders/${state.me}`).set(myName));
 
-    const { depts, rules, me } = state;
-    state = { ...defaultState(), depts, rules, me, room: code };
+    const { depts, rules, me, track, trackStore } = state;
+    state = { ...defaultState(), depts, rules, me, track, trackStore, room: code };
     applyRemote({ ...data, commanders: { ...(data.commanders || {}), [me]: myName } });
     saveState();
     subscribe();
@@ -560,8 +604,8 @@ const joinRoom = async () => {
 const leaveRoom = () => {
   if (!confirm('לצאת מהחדר? הציונים נשארים בחדר, ואפשר להצטרף שוב עם הקוד.')) return;
   unsubscribe();
-  const { depts, rules, me, commanders } = state;
-  state = { ...defaultState(), depts, rules, me, commanders: me ? { [me]: commanders[me] } : {} };
+  const { depts, rules, me, commanders, track, trackStore } = state;
+  state = { ...defaultState(), depts, rules, me, track, trackStore, commanders: me ? { [me]: commanders[me] } : {} };
   saveState();
   render();
 };
@@ -732,19 +776,25 @@ const viewRoomCards = () => {
   </div>`;
 };
 
+let draftName = null; // שם שהוקלד ועוד לא נשמר, כדי שלא ייעלם כשבוחרים מסלול
+
 const viewSetup = () => `
   <div class="card rv">
     <h2>${icon('user')} מי ממלאת?</h2>
     <p class="muted">כל מפקדת ממלאת בשם שלה, מהמכשיר שלה. הציונים נשמרים לפי השם.</p>
-    <input type="text" id="meName" value="${state.me ? esc(state.commanders[state.me] || '') : ''}" placeholder="שם המפקדת">
-    <button class="btn signal block" data-action="saveMe">${icon('check')} ${state.me ? 'עדכון שם' : 'כניסה'}</button>
+    <input type="text" id="meName" value="${esc(draftName !== null ? draftName : (state.me ? state.commanders[state.me] || '' : ''))}" placeholder="שם המפקדת">
+    <p class="muted tight">איפה את מפקדת? (חובה). זה קובע את הקריטריונים והמדורים.</p>
+    <div class="track-pick" role="radiogroup" aria-label="מסלול">
+      ${Object.entries(TRACKS).map(([k, t]) => `<button type="button" role="radio" aria-checked="${state.track === k}" class="${state.track === k ? 'on' : ''}" data-action="setTrack" data-track="${k}">${t.label}</button>`).join('')}
+    </div>
+    <button class="btn signal block" data-action="saveMe">${icon('check')} ${state.me ? 'עדכון' : 'כניסה'}</button>
   </div>
   ${viewRoomCards()}`;
 
 const needSetup = () => `
   <div class="card rv">
     <h2>${icon('alert')} צריך להגדיר לפני שממלאים</h2>
-    <p class="muted">${!state.me ? 'כתבי מי ממלאת.' : ''} ${!state.soldiers.length ? 'צרי חדר חדש או הצטרפי לחדר קיים עם קוד.' : ''}</p>
+    <p class="muted">${!state.me ? 'כתבי מי ממלאת.' : ''} ${!state.track ? 'בחרי אם את מפקדת בקמ"ס או בקמ"ד.' : ''} ${!state.soldiers.length ? 'צרי חדר חדש או הצטרפי לחדר קיים עם קוד.' : ''}</p>
     <button class="btn signal block" data-action="goTo" data-step="0">${icon('users')} להגדרות</button>
   </div>`;
 
@@ -826,7 +876,7 @@ const viewForm = () => {
 };
 
 const viewScores = () => {
-  if (!state.me || !state.soldiers.length) return needSetup();
+  if (!state.me || !state.track || !state.soldiers.length) return needSetup();
   return state.current === null || !state.soldiers[state.current] ? viewRoster() : viewForm();
 };
 
@@ -836,7 +886,7 @@ const commanderCoverage = () =>
     .filter((c) => c.count > 0);
 
 const viewSummary = () => {
-  if (!state.soldiers.length) return needSetup();
+  if (!state.track || !state.soldiers.length) return needSetup();
   const cover = commanderCoverage();
   const empty = state.soldiers.map((_, i) => i).filter((i) => !raterList(i).length);
   return `
@@ -881,7 +931,7 @@ const tierBlock = ({ key, name }) => `
   </div>`;
 
 const viewThirds = () => {
-  if (!state.soldiers.length) return needSetup();
+  if (!state.track || !state.soldiers.length) return needSetup();
   const pool = unplacedIds();
   return `
     <div class="card rv">
@@ -1237,7 +1287,7 @@ const renderTabs = () => {
 /* שם המפקדת בכותרת + נקודת חיבור לחדר (ירוקה = מחובר) */
 const renderWho = () => {
   const dot = state.room ? `<span class="dot ${online ? 'on' : ''}" title="${online ? 'מחובר לחדר' : 'אין חיבור'}"></span>` : '';
-  document.getElementById('who').innerHTML = `${icon('user')} ${state.me ? cname(state.me) : 'בחרי מפקדת'}${dot}`;
+  document.getElementById('who').innerHTML = `${icon('user')} ${state.me ? cname(state.me) : 'בחרי מפקדת'}${state.track ? ` · ${TRACKS[state.track].short}` : ''}${dot}`;
 };
 
 const render = (keepScroll = false) => {
@@ -1271,9 +1321,28 @@ const saveCurrentName = () => {
   pushRemote({ [`soldiers/${s.uid}/name`]: value });
 };
 
+/* בחירת מסלול: מחליפה קריטריונים, מדורים וכללים. כל מסלול זוכר את המדורים והכללים שלו */
+const setTrack = (key) => {
+  if (!TRACKS[key] || state.track === key) return;
+  const input = document.getElementById('meName');
+  if (input) draftName = input.value;
+  if (state.track) state.trackStore[state.track] = { depts: state.depts, rules: state.rules };
+  state.track = key;
+  applyTrack(key);
+  const saved = state.trackStore[key];
+  state.depts = saved ? saved.depts : defaultDepts(key);
+  state.rules = saved ? saved.rules : {};
+  state.nearOpen = {};
+  invalidateResults();
+  saveState();
+  render(true);
+};
+
 const saveMe = () => {
   const name = document.getElementById('meName').value.trim();
   if (!name) return toast('כתבי שם מפקדת');
+  if (!state.track) return toast('בחרי: מפקדת בקמ"ס או מפקדת בקמ"ד');
+  draftName = null;
   if (!state.me) state.me = uid();
   state.commanders[state.me] = name;
   pushRemote({ [`commanders/${state.me}`]: name });
@@ -1381,6 +1450,7 @@ const ACTIONS = {
   enter: () => { closeSplash(); goToStep(0); },
   resume: () => { closeSplash(); render(); },
   saveMe,
+  setTrack: (el) => setTrack(el.dataset.track),
   createRoom,
   join: joinRoom,
   leaveRoom,
